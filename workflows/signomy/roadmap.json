@@ -555,7 +555,7 @@
       "executor": {
         "type": "manual"
       },
-      "goal": "Forward-fix slots/create mission_id orphan minting so every minted mission_id resolves via GET /api/missions/{id}; extend read-only orphan audit; no backfill; supplied-unknown mission_id behavior unchanged. PARTIAL Phase 4 slice only: does not satisfy the nine 1F requirements and is NOT P4_WORKENTRY_VERIFIED.",
+      "goal": "Forward-fix slots/create mission_id orphan minting so every minted mission_id resolves via GET /api/missions/{id}; extend read-only orphan audit; no backfill; caller-supplied unknown mission_id fails closed per owner D-C (candidate branch claude/slots-reference-failclosed). PARTIAL Phase 4 slice only: does not satisfy the nine 1F requirements and is NOT P4_WORKENTRY_VERIFIED.",
       "id": "P4_REPAIR_MISSION_INTEGRITY",
       "lane": "hardening",
       "needs": [
