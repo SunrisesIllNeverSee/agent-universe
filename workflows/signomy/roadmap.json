@@ -530,6 +530,40 @@
       "outputs": [
         "out/p3-shell-implementation.json"
       ]
+    },
+    {
+      "acceptance": "Operator-attested evidence file only (no automated producer exists for this node yet): out/p4-baseline.json-equivalent listing the nine 1F requirements with HEAD status + file:line, characterization tests green on a clean tree, app/ diff empty, full suite re-run (not trusted from RESUME). Source: PHASE-4-AGREEMENT-WORKENTRY-TASK-GRAPH.md P4_BASELINE. Entry conditions mirror P4_WORKENTRY_VERIFIED prerequisites because P4_AUTHORIZE is not in this roadmap (D-F permits exactly two P4 tasks).",
+      "authority": "implementation",
+      "executor": {
+        "type": "manual"
+      },
+      "goal": "PARTIAL Phase 4 baseline only: re-baseline the frozen-contract-to-runtime crosswalk and pin current entry-path behavior with characterization tests (no app/ change). The nine 1F requirements are NOT satisfied by this task or by this roadmap entry; Agreement/WorkEntry is not built, and this task is NOT P4_WORKENTRY_VERIFIED.",
+      "id": "P4_BASELINE",
+      "lane": "hardening",
+      "needs": [
+        "P3_SHELL_VERIFIED",
+        "P2_FINAL",
+        "VOTE_RECORD"
+      ],
+      "phase": "P4",
+      "risk": "low",
+      "scope": "approval"
+    },
+    {
+      "acceptance": "Operator-attested evidence file only (no automated producer exists for this node yet): fix + regression tests (falsifier RED without fix, GREEN with fix) on an owner-reviewed branch, bounty regression green, backfill explicitly deferred, visible missions-board behavior change called out; owner verification pending (Q13 production orphan audit unresolved). Candidate branch evidence: claude/p4-mission-integrity.",
+      "authority": "implementation",
+      "executor": {
+        "type": "manual"
+      },
+      "goal": "Forward-fix slots/create mission_id orphan minting so every minted mission_id resolves via GET /api/missions/{id}; extend read-only orphan audit; no backfill; supplied-unknown mission_id behavior unchanged. PARTIAL Phase 4 slice only: does not satisfy the nine 1F requirements and is NOT P4_WORKENTRY_VERIFIED.",
+      "id": "P4_REPAIR_MISSION_INTEGRITY",
+      "lane": "hardening",
+      "needs": [
+        "P4_BASELINE"
+      ],
+      "phase": "P4",
+      "risk": "medium",
+      "scope": "approval"
     }
   ]
 }
