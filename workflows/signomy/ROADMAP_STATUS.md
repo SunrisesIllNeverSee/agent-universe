@@ -1,6 +1,6 @@
 # SIGNOMY — Phase 2 Provisional Baseline / Phase 3 Host-First Transition — Executable Roadmap
 
-Generated: 2026-10-11T09:45:05+00:00
+Generated: 2026-10-11T16:01:41+00:00
 
 | Phase | Task | Status | Goal |
 |---|---|---|---|
@@ -27,6 +27,8 @@ Generated: 2026-10-11T09:45:05+00:00
 | F | H3_OTEL_RECORD | PASSED | Record narrow otel trace-defect fix evidence; atomic-Seed architecture excluded |
 | T0 | T0_FALSIFIER_RERUN | PASSED | Independent falsifier rerun: extended PII-guard probes, advisory leak found + corrected, probe GREEN |
 | P3 | P3_SHELL_IMPL | PASSED | Record bounded isolated-branch shell implementation evidence (rail/sidebar/canvas/inspector/HUD) |
+| P4 | P4_BASELINE | PENDING | PARTIAL Phase 4 baseline only: re-baseline the frozen-contract-to-runtime crosswalk and pin current entry-path behavior with characterization tests (no app/ change). The nine 1F requirements are NOT satisfied by this task or by this roadmap entry; Agreement/WorkEntry is not built, and this task is NOT P4_WORKENTRY_VERIFIED. |
+| P4 | P4_REPAIR_MISSION_INTEGRITY | PENDING | Forward-fix slots/create mission_id orphan minting so every minted mission_id resolves via GET /api/missions/{id}; extend read-only orphan audit; no backfill; caller-supplied unknown mission_id fails closed per owner D-C (candidate branch claude/slots-reference-failclosed). PARTIAL Phase 4 slice only: does not satisfy the nine 1F requirements and is NOT P4_WORKENTRY_VERIFIED. |
 
 ## Next eligible work
 
