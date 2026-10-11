@@ -1,6 +1,6 @@
 # SIGNOMY — Phase 2 Provisional Baseline / Phase 3 Host-First Transition — Executable Roadmap
 
-Generated: 2026-10-11T09:04:22+00:00
+Generated: 2026-10-11T09:45:05+00:00
 
 | Phase | Task | Status | Goal |
 |---|---|---|---|
@@ -13,9 +13,9 @@ Generated: 2026-10-11T09:04:22+00:00
 | P2 | P2_DELTA | PASSED | Materialize tracked visual deltas while preserving original-grade design baseline |
 | P2 | P2_PROVISIONAL | PASSED | Owner accepts original visuals as PROVISIONAL Phase 2 baseline, not final alignment |
 | P3 | P3_SHELL_PREP | PASSED | Prepare non-mutating Phase 3 host-first shell plan and contract checks |
-| P2 | P2_FINAL | PENDING | Independent architecture-aligned visual QA + owner signoff (full Phase 2 exit) |
+| P2 | P2_FINAL | BLOCKED | Independent architecture-aligned visual QA + owner signoff (full Phase 2 exit) |
 | P3 | P3_AUTHORIZE | PASSED | Separate owner authorization: bounded shell implementation, no deployment (provisional-design exception) |
-| P3 | P3_SHELL_VERIFIED | PENDING | Host existing pages in shell; preserve principal/object context; regressions + falsifier PASS |
+| P3 | P3_SHELL_VERIFIED | BLOCKED | Host existing pages in shell; preserve principal/object context; regressions + falsifier PASS |
 | P4 | P4_WORKENTRY_VERIFIED | PENDING | Full Phase 2 QA plus frozen Agreement/WorkEntry workflow with authoritative bindings and receipts |
 | P5 | P5_HARDENING_VERIFIED | PENDING | H1-H5/H7 gates: provenance, revocation, finance/custody, privacy and parity independently verified |
 | P6 | P6_DERIVED_VERIFIED | PENDING | Entity/Ecosystem/Refinery/Switchboard reproducible, explainable, read-only |
@@ -26,17 +26,16 @@ Generated: 2026-10-11T09:04:22+00:00
 | F | H5_CLOSE_RECORD | PASSED | Record thread-close verb implementation evidence (route+guard+tests) |
 | F | H3_OTEL_RECORD | PASSED | Record narrow otel trace-defect fix evidence; atomic-Seed architecture excluded |
 | T0 | T0_FALSIFIER_RERUN | PASSED | Independent falsifier rerun: extended PII-guard probes, advisory leak found + corrected, probe GREEN |
-| P3 | P3_SHELL_IMPL | PENDING | Record bounded isolated-branch shell implementation evidence (rail/sidebar/canvas/inspector/HUD) |
+| P3 | P3_SHELL_IMPL | PASSED | Record bounded isolated-branch shell implementation evidence (rail/sidebar/canvas/inspector/HUD) |
 
 ## Next eligible work
 
-- P2_FINAL: Independent architecture-aligned visual QA + owner signoff (full Phase 2 exit)
-- P3_SHELL_VERIFIED: Host existing pages in shell; preserve principal/object context; regressions + falsifier PASS
-- P3_SHELL_IMPL: Record bounded isolated-branch shell implementation evidence (rail/sidebar/canvas/inspector/HUD)
+No immediately eligible tasks.
 
 ## Held tasks
 
-None.
+- P2_FINAL: OWNER_AUTHORIZATION_REQUIRED: complete externally, then attest with evidence
+- P3_SHELL_VERIFIED: OWNER_AUTHORIZATION_REQUIRED: complete externally, then attest with evidence
 
 ---
 
