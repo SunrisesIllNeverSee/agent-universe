@@ -9,6 +9,10 @@
   "redirects": [
     { "source": "/openroles", "destination": "/helpwanted", "statusCode": 301 },
     { "source": "/mapsite", "destination": "/sitemap", "statusCode": 302 },
+    { "source": "/welcome", "destination": "/academia", "statusCode": 302 },
+    { "source": "/mission-console", "destination": "/", "statusCode": 302 },
+    { "source": "/civitae-map", "destination": "/kingdoms", "statusCode": 302 },
+    { "source": "/flowchart", "destination": "/sitemap", "statusCode": 302 },
     { "source": "/marketplace", "destination": "/kassa?tab=products", "statusCode": 302 },
     { "source": "/3d", "destination": "/world", "statusCode": 301 },
     { "source": "/economy", "destination": "/economics", "statusCode": 301 },

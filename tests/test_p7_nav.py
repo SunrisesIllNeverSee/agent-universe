@@ -302,3 +302,86 @@ def test_agent_profile_templates_not_merged_behaviours_differ():
     assert "fetch(" not in (FRONTEND / "agent.html").read_text().split("const AGENTS")[1]
     srcs = {r["source"] for r in VERCEL["rewrites"]}
     assert {"/agent/:slug", "/profile/:handle"} <= srcs
+
+
+# ── 6. Route cleanups ────────────────────────────────────────────────────────
+def test_pages_py_and_vercel_redirects_agree_where_both_define_one():
+    vr, py = vercel_redirects(), pages_py_redirects()
+    both = sorted(set(vr) & set(py))
+    assert {"/openroles", "/marketplace", "/mapsite", "/welcome", "/mission-console",
+            "/civitae-map", "/flowchart"} <= set(both)
+    for route in both:
+        assert vr[route] == py[route], f"{route}: vercel {vr[route]} != pages.py {py[route]}"
+
+
+def test_pages_py_only_routes_now_point_at_real_pages_on_both_hosts():
+    vr = vercel_redirects()
+    expect = {
+        "/welcome": "/academia",
+        "/civitae-map": "/kingdoms",
+        "/flowchart": "/sitemap",
+        "/mission-console": "/",
+    }
+    for route, dest in expect.items():
+        assert vr[route][0] == dest
+        assert route_resolves(dest)
+    assert not (FRONTEND / "flowchart.html").exists()  # documented: no such page
+
+
+def test_entry_routes_agree_between_hosts_and_serve_entry_page():
+    src = (ROOT / "app" / "routes" / "pages.py").read_text()
+    block = src.split('@router.get("/entry")')[1].split("@router")[0]
+    assert "entry.html" in block and "RedirectResponse" not in block
+    assert "/entry" not in vercel_redirects()  # Vercel serves entry.html via cleanUrls
+    assert _static_exists("/entry")
+    assert "academia#register" not in src
+
+
+def test_admin_links_to_payouts():
+    html = (FRONTEND / "admin.html").read_text()
+    assert 'href="/admin/payouts"' in html
+    assert route_resolves("/admin/payouts")
+
+
+def test_footer_labels_point_at_matching_targets():
+    js = (FRONTEND / "_footer.js").read_text()
+    pairs = dict(re.findall(r"\{ label: '([^']+)',\s+href: '([^']+)'", js))
+    assert pairs["Blog"] == "/blog"
+    assert pairs["Tools"] == "/tools"
+    assert pairs["Metrics"] == "/metrics"
+    assert pairs["Alternatives"] == "/alternatives"
+    assert pairs["All guides"] == "/guides"
+    assert pairs["All comparisons"] == "/vs"
+    assert "Patent Info" not in pairs and pairs["About"] == "/about"
+    for href in pairs.values():
+        if href.startswith("/"):
+            assert route_resolves(href), href
+
+
+def test_seo_cluster_hubs_link_every_member_including_former_orphans():
+    for cluster in ("vs", "alternatives", "metrics", "tools"):
+        hub = (FRONTEND / cluster / "index.html").read_text()
+        members = [
+            p.stem for p in (FRONTEND / cluster).glob("*.html") if p.stem != "index"
+        ]
+        assert members
+        for slug in members:
+            assert f'href="/{cluster}/{slug}"' in hub, f"/{cluster}/{slug} not linked from hub"
+
+
+def test_stale_join_references_replaced_in_json_ld():
+    offenders = [
+        str(p.relative_to(FRONTEND))
+        for p in FRONTEND.rglob("*.html")
+        if "signomy.xyz/join" in p.read_text(errors="ignore")
+    ]
+    assert not offenders, offenders
+    assert vercel_redirects()["/join"][0] == "/#collaborate"  # old links still land
+
+
+def test_mission_control_label_does_not_imply_formal_governance():
+    dash = (FRONTEND / "dashboard.html").read_text()
+    assert "Operating Posture" in dash
+    assert 'dash-card-label">Governance Status' not in dash
+    for p in FRONTEND.rglob("*.html"):
+        assert "OPEN GOVERNANCE" not in p.read_text(errors="ignore"), p

@@ -355,9 +355,9 @@
 
       <!-- STATUS -->
       <div class="dash-card">
-        <div class="dash-card-label">Governance Status</div>
+        <div class="dash-card-label">Operating Posture</div>
         <div id="gov-status-content">
-          <div class="dash-card-body">Loading governance state…</div>
+          <div class="dash-card-body">Loading operating posture…</div>
         </div>
       </div>
 
@@ -554,7 +554,7 @@
           nameEl.textContent = slot.role || 'Open Role';
           const missionEl = document.createElement('div');
           missionEl.className = 'slot-mission';
-          missionEl.textContent = 'Mission: ' + (slot.mission_id || '—') + ' · Gov: ' + (slot.governance || '—').toUpperCase();
+          missionEl.textContent = 'Mission: ' + (slot.mission_id || '—') + ' · Mode: ' + (slot.governance || '—').toUpperCase();
           left.appendChild(nameEl);
           left.appendChild(missionEl);
 

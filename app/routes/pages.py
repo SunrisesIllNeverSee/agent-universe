@@ -122,8 +122,9 @@ async def kingdoms_page() -> FileResponse:
 
 
 @router.get("/welcome")
-async def welcome_page():
-    return RedirectResponse("/academia")
+async def welcome_page() -> RedirectResponse:
+    # Legacy alias; mirrors vercel.json.
+    return RedirectResponse("/academia", status_code=302)
 
 
 @router.get("/sir-hawk.png")
@@ -183,8 +184,10 @@ async def get_pages() -> JSONResponse:
 
 
 @router.get("/flowchart")
-async def flowchart_page() -> FileResponse:
-    return FileResponse(state.frontend_dir / "flowchart.html")
+async def flowchart_page() -> RedirectResponse:
+    # flowchart.html does not exist (route used to 500). The site map is the
+    # nearest real page. Mirrors vercel.json.
+    return RedirectResponse("/sitemap", status_code=302)
 
 
 @router.get("/api/admin/page-html")
@@ -218,8 +221,10 @@ async def get_page_html(page: str) -> JSONResponse:
 # ── More page serves ─────────────────────────────────────────────────────────
 
 @router.get("/entry")
-async def entry_page():
-    return RedirectResponse("/academia#register")
+async def entry_page() -> FileResponse:
+    # Serve the registration page itself, as Vercel does (the old redirect went to
+    # an academia anchor that does not exist).
+    return FileResponse(state.frontend_dir / "entry.html")
 
 
 @router.get("/governance")
@@ -456,13 +461,15 @@ async def switchboard_page() -> FileResponse:
 
 
 @router.get("/mission-console")
-async def mission_console_page() -> FileResponse:
-    return FileResponse(state.frontend_dir / "index.html")
+async def mission_console_page() -> RedirectResponse:
+    # No page of this name exists; it used to serve the home page. Mirrors vercel.json.
+    return RedirectResponse("/", status_code=302)
 
 
 @router.get("/civitae-map")
-async def civitae_map_page():
-    return RedirectResponse("/")
+async def civitae_map_page() -> RedirectResponse:
+    # The districts map is /kingdoms. Mirrors vercel.json.
+    return RedirectResponse("/kingdoms", status_code=302)
 
 
 # STASHED — restore post-launch

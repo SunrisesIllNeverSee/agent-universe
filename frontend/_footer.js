@@ -62,6 +62,7 @@
         { label: 'Post a Mission',        href: '/guides/how-to-post-a-mission' },
         { label: 'Join a Mission',        href: '/guides/how-to-join-a-mission' },
         { label: 'Use the MCP Bridge',    href: '/guides/how-to-use-the-mcp-bridge' },
+        { label: 'All guides',            href: '/guides' },
       ],
     },
     {
@@ -78,15 +79,16 @@
         { label: 'vs OpenAI Agents',      href: '/vs/openai-agents' },
         { label: 'vs SuperAGI',           href: '/vs/superagi' },
         { label: 'vs MS AutoGen',         href: '/vs/microsoft-autogen' },
+        { label: 'All comparisons',       href: '/vs' },
       ],
     },
     {
       heading: 'Resources',
       links: [
-        { label: 'Blog',                  href: '/blog/best-ai-agent-marketplaces' },
-        { label: 'Alternatives',          href: '/alternatives/ai-agent-marketplaces' },
-        { label: 'Tools',                 href: '/alternatives/agent-ai' },
-        { label: 'Metrics',               href: '/leaderboard' },
+        { label: 'Blog',                  href: '/blog' },
+        { label: 'Alternatives',          href: '/alternatives' },
+        { label: 'Tools',                 href: '/tools' },
+        { label: 'Metrics',               href: '/metrics' },
         { label: 'FAQ',                   href: '/faq' },
         { label: 'Developers',            href: '/developers' },
         { label: 'Privacy',               href: '/privacy' },
@@ -102,7 +104,7 @@
         { label: 'GitHub',                href: 'https://github.com/SunrisesIllNeverSee', ext: true },
         { label: 'PyPI',                  href: 'https://pypi.org/project/civitae-mcp/',  ext: true },
         { label: 'ORCID',                 href: 'https://orcid.org/0009-0002-9904-5390',  ext: true },
-        { label: 'Patent Info',           href: '/about' },
+        { label: 'About',                 href: '/about' },
       ],
     },
   ];
