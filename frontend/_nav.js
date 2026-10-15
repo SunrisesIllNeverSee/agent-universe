@@ -141,14 +141,26 @@
   }
 
   // ── Fetch page data (cached in sessionStorage) ─────────────────────────────────
+  // Resilience: the menu must render even when the Railway API is unreachable.
+  // Source order: sessionStorage cache -> /api/pages (live registry) ->
+  // /assets/pages.json (static copy shipped with the frontend; kept in sync with
+  // config/pages.json by tests/test_p7_nav.py).
+  function fetchJson(url) {
+    return fetch(url).then(function(r) {
+      if (!r.ok) throw new Error(url + ' ' + r.status);
+      return r.json();
+    });
+  }
   function fetchPagesData() {
     var cached = null;
-    try { cached = sessionStorage.getItem('_nav_pages'); } catch(e) {}
+    try { cached = sessionStorage.getItem('_nav_pages_v2'); } catch(e) {}
     if (cached) {
       try { return Promise.resolve(JSON.parse(cached)); } catch(e) {}
     }
-    return fetch('/api/pages').then(function(r) { return r.json(); }).then(function(d) {
-      try { sessionStorage.setItem('_nav_pages', JSON.stringify(d)); } catch(e) {}
+    return fetchJson('/api/pages').catch(function() {
+      return fetchJson('/assets/pages.json');
+    }).then(function(d) {
+      try { sessionStorage.setItem('_nav_pages_v2', JSON.stringify(d)); } catch(e) {}
       return d;
     });
   }
