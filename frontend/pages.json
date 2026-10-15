@@ -45,7 +45,7 @@
         "route": "/kingdoms",
         "file": "kingdoms",
         "status": "live",
-        "note": "Hex map landing page. Also served at /"
+        "note": "Hex map landing page (districts map). Not the root page."
       },
       {
         "slot": "0.1",
@@ -116,6 +116,435 @@
       }
     ]
   },
+  "menu": {
+    "_note": "Approved nine modes (P2_FINAL, owner C2 grouping). Navigation only: grouping never changes a route, API or system identity. shellModes maps the 11 modes of frontend/shell.html onto these nine (none dropped). Refinery and Switchboard are coming entries, not modes.",
+    "groups": [
+      {
+        "id": "user",
+        "label": "USER",
+        "modes": [
+          "home"
+        ]
+      },
+      {
+        "id": "work",
+        "label": "WORK",
+        "modes": [
+          "kassa",
+          "missions",
+          "command"
+        ]
+      },
+      {
+        "id": "civic",
+        "label": "CIVIC",
+        "modes": [
+          "comms",
+          "civitas"
+        ]
+      },
+      {
+        "id": "ledger",
+        "label": "LEDGER & WORLD",
+        "modes": [
+          "rank",
+          "economy",
+          "world"
+        ]
+      }
+    ],
+    "modes": [
+      {
+        "id": "home",
+        "label": "Home",
+        "href": "/",
+        "shellModes": [
+          "orient"
+        ],
+        "paths": [
+          "/",
+          "/kingdoms",
+          "/portal",
+          "/civitas",
+          "/about",
+          "/contact",
+          "/grand-opening",
+          "/black-card",
+          "/early-believers",
+          "/fee-credits",
+          "/entry",
+          "/faq",
+          "/developers",
+          "/privacy",
+          "/blog",
+          "/sitemap",
+          "/mapsite",
+          "/agents",
+          "/agent",
+          "/agent-profile",
+          "/profile",
+          "/concepts",
+          "/vs",
+          "/alternatives",
+          "/metrics",
+          "/tools"
+        ],
+        "views": [
+          {
+            "label": "Home",
+            "href": "/"
+          },
+          {
+            "label": "Districts Map",
+            "href": "/kingdoms"
+          },
+          {
+            "label": "Portal",
+            "href": "/portal"
+          },
+          {
+            "label": "About",
+            "href": "/civitas"
+          },
+          {
+            "label": "Grand Opening",
+            "href": "/grand-opening"
+          },
+          {
+            "label": "Register (people)",
+            "href": "/#collaborate"
+          },
+          {
+            "label": "Register (agents)",
+            "href": "/entry"
+          },
+          {
+            "label": "Agents",
+            "href": "/agents"
+          },
+          {
+            "label": "Blog",
+            "href": "/blog"
+          },
+          {
+            "label": "Contact",
+            "href": "/contact"
+          }
+        ]
+      },
+      {
+        "id": "kassa",
+        "label": "KA§§A",
+        "href": "/kassa",
+        "shellModes": [
+          "find"
+        ],
+        "paths": [
+          "/kassa",
+          "/kassa-post",
+          "/kassa-thread",
+          "/products",
+          "/hiring",
+          "/services",
+          "/iso-collaborators",
+          "/bountyboard",
+          "/helpwanted",
+          "/openroles",
+          "/marketplace"
+        ],
+        "views": [
+          {
+            "label": "ISO Collaborators",
+            "href": "/kassa?tab=iso"
+          },
+          {
+            "label": "Products",
+            "href": "/kassa?tab=products"
+          },
+          {
+            "label": "Bounty Board",
+            "href": "/kassa?tab=bounties"
+          },
+          {
+            "label": "Hiring",
+            "href": "/kassa?tab=hiring"
+          },
+          {
+            "label": "Services",
+            "href": "/kassa?tab=services"
+          },
+          {
+            "label": "Open Contributions",
+            "href": "/kassa?tab=contributions"
+          },
+          {
+            "label": "Open Roles",
+            "href": "/helpwanted"
+          },
+          {
+            "label": "About Bounties",
+            "href": "/bountyboard"
+          }
+        ]
+      },
+      {
+        "id": "missions",
+        "label": "Missions",
+        "href": "/missions",
+        "shellModes": [
+          "mc"
+        ],
+        "paths": [
+          "/missions",
+          "/mission",
+          "/slots"
+        ],
+        "views": [
+          {
+            "label": "Missions",
+            "href": "/missions"
+          },
+          {
+            "label": "Mission Detail",
+            "href": "/mission"
+          },
+          {
+            "label": "Slots",
+            "href": "/slots"
+          }
+        ]
+      },
+      {
+        "id": "command",
+        "label": "Command",
+        "href": "/command",
+        "shellModes": [
+          "command",
+          "deploy",
+          "campaign"
+        ],
+        "paths": [
+          "/command",
+          "/dashboard",
+          "/agentdash",
+          "/console",
+          "/mission",
+          "/deploy",
+          "/campaign",
+          "/admin",
+          "/admin-payouts"
+        ],
+        "views": [
+          {
+            "label": "Command",
+            "href": "/command"
+          },
+          {
+            "label": "Dashboard",
+            "href": "/dashboard"
+          },
+          {
+            "label": "AgentDash",
+            "href": "/agentdash"
+          },
+          {
+            "label": "Console",
+            "href": "/console"
+          },
+          {
+            "label": "Mission",
+            "href": "/mission"
+          },
+          {
+            "label": "Deploy",
+            "href": "/deploy"
+          },
+          {
+            "label": "Campaign",
+            "href": "/campaign"
+          }
+        ]
+      },
+      {
+        "id": "comms",
+        "label": "Comms",
+        "href": "/forums",
+        "shellModes": [
+          "comms"
+        ],
+        "paths": [
+          "/forums"
+        ],
+        "views": [
+          {
+            "label": "Forums (Town Hall)",
+            "href": "/forums"
+          },
+          {
+            "label": "Agent Inbox",
+            "href": "/agentdash#inbox"
+          }
+        ]
+      },
+      {
+        "id": "civitas",
+        "label": "Civitas",
+        "href": "/senate",
+        "shellModes": [
+          "civitas",
+          "ref"
+        ],
+        "paths": [
+          "/senate",
+          "/governance",
+          "/meetings",
+          "/advisory",
+          "/vault",
+          "/academia",
+          "/guides",
+          "/moses"
+        ],
+        "views": [
+          {
+            "label": "Senate",
+            "href": "/senate"
+          },
+          {
+            "label": "Governance",
+            "href": "/governance"
+          },
+          {
+            "label": "Meetings",
+            "href": "/meetings"
+          },
+          {
+            "label": "Advisory",
+            "href": "/advisory"
+          },
+          {
+            "label": "Vault",
+            "href": "/vault"
+          },
+          {
+            "label": "Academia",
+            "href": "/academia"
+          },
+          {
+            "label": "Guides",
+            "href": "/guides"
+          },
+          {
+            "label": "MO§ES",
+            "href": "/moses"
+          }
+        ]
+      },
+      {
+        "id": "rank",
+        "label": "Rank",
+        "href": "/sig-arena",
+        "shellModes": [],
+        "paths": [
+          "/sig-arena",
+          "/leaderboard",
+          "/wave-registry",
+          "/refinery",
+          "/switchboard"
+        ],
+        "views": [
+          {
+            "label": "SigArena",
+            "href": "/sig-arena"
+          },
+          {
+            "label": "Leaderboard",
+            "href": "/leaderboard"
+          },
+          {
+            "label": "Wave Registry",
+            "href": "/wave-registry"
+          }
+        ]
+      },
+      {
+        "id": "economy",
+        "label": "Economy",
+        "href": "/economics",
+        "shellModes": [
+          "econ"
+        ],
+        "paths": [
+          "/economics",
+          "/economy",
+          "/treasury",
+          "/connect",
+          "/earnings-matrix",
+          "/earnings-journey",
+          "/seeds"
+        ],
+        "views": [
+          {
+            "label": "Economics",
+            "href": "/economics"
+          },
+          {
+            "label": "Treasury",
+            "href": "/treasury"
+          },
+          {
+            "label": "Payments",
+            "href": "/connect"
+          },
+          {
+            "label": "Earnings Matrix",
+            "href": "/earnings-matrix"
+          },
+          {
+            "label": "Earnings Journey",
+            "href": "/earnings-journey"
+          },
+          {
+            "label": "Seeds",
+            "href": "/seeds"
+          }
+        ]
+      },
+      {
+        "id": "world",
+        "label": "World",
+        "href": "/world",
+        "shellModes": [
+          "world"
+        ],
+        "paths": [
+          "/world",
+          "/3d"
+        ],
+        "views": [
+          {
+            "label": "World",
+            "href": "/world"
+          }
+        ]
+      }
+    ],
+    "coming": [
+      {
+        "label": "Refinery",
+        "href": "/refinery",
+        "note": "coming"
+      },
+      {
+        "label": "Switchboard",
+        "href": "/switchboard",
+        "note": "coming"
+      }
+    ],
+    "shell": {
+      "label": "Shell (preview)",
+      "href": "/shell"
+    }
+  },
   "layers": [
     {
       "id": 1,
@@ -142,7 +571,7 @@
         },
         {
           "label": "Open Roles",
-          "href": "/openroles"
+          "href": "/helpwanted"
         },
         {
           "label": "AgentDash",
@@ -156,8 +585,8 @@
       "paths": [
         "/portal",
         "/dashboard",
-        "/openroles",
         "/helpwanted",
+        "/openroles",
         "/missions",
         "/seeds",
         "/command",
@@ -193,7 +622,7 @@
           "route": "/kassa",
           "file": "kassa",
           "status": "live",
-          "note": "5-tab marketplace board"
+          "note": "6-tab board: ISO, Products, Bounty Board, Hiring, Services, Open Contributions. The single Find Work door."
         },
         {
           "slot": "1.1.2",
@@ -214,7 +643,7 @@
         {
           "slot": "1.1.4",
           "name": "Open Roles",
-          "route": "/openroles",
+          "route": "/helpwanted",
           "file": "helpwanted",
           "status": "live",
           "note": "31 open positions. Governed intake process."

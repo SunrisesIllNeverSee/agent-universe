@@ -3,12 +3,16 @@
  * Inject via <script src="/assets/_nav.js"></script> in </head> of every content page.
  *
  * TWO-TIER LAYOUT:
- *   Top bar (64px): SIGNOMY wordmark left | 5 layer tabs right
- *   Sub-bar (36px): active layer's page links (or fallback links)
+ *   Top bar (64px): SIGNOMY wordmark left | the nine modes in four groups right
+ *       USER: Home | WORK: KA§§A, Missions, Command | CIVIC: Comms, Civitas |
+ *       LEDGER & WORLD: Rank, Economy, World   (menu.* in pages.json)
+ *   Sub-bar (36px): the active mode's views (or fallback links)
+ *   If pages.json has no "menu" the legacy 3-layer tabs are rendered instead.
  *
  * Fixed-viewport pages (console, deploy, campaign, kingdoms) are in SKIP — own topbar.
- * To change layer tabs: edit layers[].name in pages.json
- * To change sub-links: edit layers[].navLinks in pages.json
+ * To change modes / views: edit menu.modes[] in config/pages.json, then run
+ *   python scripts/sync_frontend_pages.py (static copy at frontend/pages.json).
+ * Legacy layers[] remain in pages.json as the page registry (portal, sitemap, shell).
  */
 (function () {
   'use strict';
@@ -131,7 +135,7 @@
   ];
 
   // ── Tab label overrides (shorter names for the top bar tabs) ─────────────────
-  var TAB_LABELS = { 1:'Active', 2:'Context', 3:'Building' };
+  var TAB_LABELS = { 1:'Active', 2:'Context', 3:'Building' }; // legacy layered nav only
 
   // ── Skip fixed-viewport pages (they have their own topbar) ────────────────────
   var SKIP = ['/', '/console', '/deploy', '/campaign'];
@@ -168,7 +172,28 @@
     var LAYERS = data.layers;
     var FALLBACK_LINKS = data.fallbackLinks;
 
-  // ── Detect current layer ────────────────────────────────────────────────────
+  // ── Menu (nine modes) ───────────────────────────────────────────────────────
+  var MENU = data.menu && data.menu.modes && data.menu.groups ? data.menu : null;
+  function pathMatches(p) {
+    if (p === '/') return path === '/';
+    return path === p || path.indexOf(p + '/') === 0;
+  }
+  function getCurrentMode() {
+    if (!MENU) return null;
+    // exact match on a mode's own views/paths first, then prefix match
+    for (var i = 0; i < MENU.modes.length; i++) {
+      var m = MENU.modes[i];
+      if (m.paths.indexOf(path) !== -1) return m;
+    }
+    for (var k = 0; k < MENU.modes.length; k++) {
+      var mm = MENU.modes[k];
+      for (var j = 0; j < mm.paths.length; j++) if (mm.paths[j] !== '/' && pathMatches(mm.paths[j])) return mm;
+    }
+    return path === '/' ? MENU.modes[0] : null;
+  }
+  function hrefPath(h) { return h.split('#')[0].split('?')[0] || '/'; }
+
+  // ── Detect current layer (legacy) ───────────────────────────────────────────
   function getCurrentLayer() {
     for (var i = 0; i < LAYERS.length; i++) {
       var layer = LAYERS[i];
@@ -249,12 +274,17 @@
     /* Layer tabs — right side of top bar */
     '.cn-layers{display:flex;align-items:center;height:100%;margin-left:auto;}',
     '.cn-layer{',
+    'white-space:nowrap;',
     'font-family:"DM Mono",monospace;font-size:0.7rem;',
     'letter-spacing:0.1em;text-transform:uppercase;color:#7A8090;',
     'padding:0 18px;height:100%;display:flex;align-items:center;',
     'border-left:1px solid #1E2228;text-decoration:none;',
     'transition:color 0.15s,background 0.15s;',
     'box-sizing:border-box;}',
+    '.cn-group{display:flex;align-items:stretch;height:100%;position:relative;border-left:1px solid #2a2f38;}',
+    '.cn-group .cn-layer{padding:0 12px;}',
+    '.cn-group-label{position:absolute;top:4px;left:0;right:0;text-align:center;font-family:"DM Mono",monospace;font-size:7px;letter-spacing:0.18em;color:#4a5262;pointer-events:none;}',
+    '.cn-drop-link.cn-coming{opacity:0.55;font-style:italic;}',
     '.cn-layer:hover{color:#E8EAF0;background:rgba(255,255,255,0.03);}',
     '.cn-layer.cn-active{color:#C4923A;border-bottom:2px solid #C4923A;}',
     /* Inbox badge — authenticated agents only */
@@ -309,15 +339,20 @@
     drop.className = 'cn-mark-drop';
     var dropLinks = [
       { label: 'Portal',    href: '/portal' },
-      { label: 'KA\u00a7\u00a7A \u2014 Marketplace', href: '/kassa' },
+      { label: 'Site map',  href: '/sitemap' },
       { label: 'Advisory',  href: '/advisory' },
       { label: 'Contact',   href: '/contact' },
     ];
+    if (MENU && MENU.shell) dropLinks.push({ label: MENU.shell.label, href: MENU.shell.href });
+    if (MENU && MENU.coming) MENU.coming.forEach(function(c) {
+      dropLinks.push({ label: c.label + ' (' + (c.note || 'coming') + ')', href: c.href, coming: true });
+    });
     dropLinks.forEach(function(l, i) {
       var a = document.createElement('a');
       a.className = 'cn-drop-link';
       a.href = l.href;
       a.textContent = l.label;
+      if (l.coming) a.className += ' cn-coming';
       drop.appendChild(a);
       if (i === 0) {
         var div = document.createElement('div');
@@ -344,7 +379,29 @@
     var layers = document.createElement('div');
     layers.className = 'cn-layers';
 
-    LAYERS.forEach(function(layer) {
+    if (MENU) {
+      var curMode = getCurrentMode();
+      MENU.groups.forEach(function(g) {
+        var gEl = document.createElement('div');
+        gEl.className = 'cn-group';
+        gEl.setAttribute('data-group', g.id);
+        var gl = document.createElement('span');
+        gl.className = 'cn-group-label';
+        gl.textContent = g.label;
+        gEl.appendChild(gl);
+        g.modes.forEach(function(mid) {
+          var mode = MENU.modes.filter(function(x) { return x.id === mid; })[0];
+          if (!mode) return;
+          var ma = document.createElement('a');
+          ma.href = mode.href;
+          ma.className = (curMode && curMode.id === mode.id) ? 'cn-layer cn-active' : 'cn-layer';
+          ma.setAttribute('data-mode', mode.id);
+          ma.textContent = mode.label;
+          gEl.appendChild(ma);
+        });
+        layers.appendChild(gEl);
+      });
+    } else LAYERS.forEach(function(layer) {
       var label = TAB_LABELS[layer.id] || layer.name;
       var isActive = currentLayer && (currentLayer.id === layer.id);
       var a = document.createElement('a');
@@ -393,12 +450,27 @@
     var subBar = document.createElement('div');
     subBar.className = 'cn-sub-bar';
 
-    var linkList = currentLayer ? currentLayer.navLinks : FALLBACK_LINKS;
+    var linkList;
+    if (MENU) {
+      var cm = getCurrentMode();
+      linkList = cm ? cm.views.slice() : FALLBACK_LINKS;
+      if (cm && cm.id === 'rank' && MENU.coming) {
+        MENU.coming.forEach(function(c) {
+          linkList.push({ label: c.label + ' (' + (c.note || 'coming') + ')', href: c.href });
+        });
+      }
+    } else {
+      linkList = currentLayer ? currentLayer.navLinks : FALLBACK_LINKS;
+    }
 
     linkList.forEach(function(l) {
-      var active = (l.href === '/')
-        ? (path === '/')
-        : (path === l.href || path.indexOf(l.href) === 0);
+      var lp = hrefPath(l.href);
+      var active = (lp === '/')
+        ? (path === '/' && l.href.indexOf('#') === -1)
+        : (path === lp || path.indexOf(lp + '/') === 0);
+      if (active && l.href.indexOf('?tab=') !== -1) {
+        active = new URLSearchParams(window.location.search).get('tab') === l.href.split('?tab=')[1];
+      }
       var a = document.createElement('a');
       a.href = l.href;
       a.className = active ? 'cn-sub-link cn-active' : 'cn-sub-link';
