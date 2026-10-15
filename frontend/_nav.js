@@ -273,6 +273,10 @@
 
     /* Layer tabs — right side of top bar */
     '.cn-layers{display:flex;align-items:center;height:100%;margin-left:auto;}',
+    /* P7: nine modes overflow narrow screens; let the tab strip scroll sideways */
+    '.cn-top-bar{min-width:0;}',
+    '.cn-layers{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;}',
+    '.cn-layers::-webkit-scrollbar{display:none;}',
     '.cn-layer{',
     'white-space:nowrap;',
     'font-family:"DM Mono",monospace;font-size:0.7rem;',
@@ -412,6 +416,14 @@
     });
 
     topBar.appendChild(layers);
+    // P7: on narrow screens keep the current mode visible in the scrolling strip
+    setTimeout(function () {
+      var act = layers.querySelector('.cn-active');
+      if (act && layers.scrollWidth > layers.clientWidth) {
+        var lr = layers.getBoundingClientRect(), ar = act.getBoundingClientRect();
+        layers.scrollLeft += (ar.left - lr.left) - (lr.width - ar.width) / 2;
+      }
+    }, 0);
 
     // Inbox badge — only for authenticated agents (creds in localStorage).
     // One fetch per minute keeps it light; links to the AgentDash inbox tab.

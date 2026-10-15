@@ -385,3 +385,11 @@ def test_mission_control_label_does_not_imply_formal_governance():
     assert 'dash-card-label">Governance Status' not in dash
     for p in FRONTEND.rglob("*.html"):
         assert "OPEN GOVERNANCE" not in p.read_text(errors="ignore"), p
+
+
+def test_mode_strip_scrolls_on_narrow_screens():
+    """Nine modes don't fit a phone: the tab strip must scroll, not clip (lead review 2026-10-15)."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "frontend" / "_nav.js").read_text()
+    assert ".cn-layers{min-width:0;overflow-x:auto" in js
+    assert "layers.scrollLeft" in js
