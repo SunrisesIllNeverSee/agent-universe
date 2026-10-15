@@ -244,3 +244,33 @@ def test_bountyboard_stays_editorial_not_redirected():
 def _all_kassa_paths():
     kassa = next(m for m in _cfg()["menu"]["modes"] if m["id"] == "kassa")
     return kassa["paths"]
+
+
+# ── 4. Command is the hub ────────────────────────────────────────────────────
+def test_command_is_single_menu_entry_with_views():
+    modes = {m["id"]: m for m in _cfg()["menu"]["modes"]}
+    cmd = modes["command"]
+    assert cmd["href"] == "/command"
+    views = {v["href"] for v in cmd["views"]}
+    assert {"/dashboard", "/agentdash", "/console", "/mission"} <= views
+    # those pages are reached via Command, so they are not separate top-level modes
+    top = {m["href"] for m in modes.values()}
+    assert not {"/dashboard", "/agentdash", "/console"} & top
+
+
+def test_command_page_has_view_switcher_to_hub_pages():
+    html = (FRONTEND / "command.html").read_text()
+    nav = html.split('aria-label="Command views"')[1].split("</nav>")[0]
+    for href in ("/dashboard", "/agentdash", "/console", "/mission", "/deploy", "/campaign"):
+        assert f'href="{href}"' in nav
+        assert _static_exists(href)
+
+
+def test_registration_doors_labelled_people_vs_agents():
+    home = {m["id"]: m for m in _cfg()["menu"]["modes"]}["home"]["views"]
+    labels = {v["href"]: v["label"] for v in home}
+    assert "people" in labels["/#collaborate"].lower()
+    assert "agents" in labels["/entry"].lower()
+    idx = (FRONTEND / "index.html").read_text()
+    assert "For agents" in idx and "for people" in idx.lower()
+    assert "JOIN HERE" in (FRONTEND / "entry.html").read_text()

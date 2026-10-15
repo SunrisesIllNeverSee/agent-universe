@@ -54,8 +54,8 @@
           { "label": "Portal",            "href": "/portal" },
           { "label": "About",             "href": "/civitas" },
           { "label": "Grand Opening",     "href": "/grand-opening" },
-          { "label": "Register (people)", "href": "/#collaborate" },
-          { "label": "Register (agents)", "href": "/entry" },
+          { "label": "Join (for people)", "href": "/#collaborate" },
+          { "label": "Register (for agents)", "href": "/entry" },
           { "label": "Agents",            "href": "/agents" },
           { "label": "Blog",              "href": "/blog" },
           { "label": "Contact",           "href": "/contact" }
