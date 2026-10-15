@@ -309,6 +309,7 @@
   <a class="topbar-title" href="/" style="text-decoration:none">CIVITAE</a>
   <span class="topbar-sub">Site Editor</span>
   <div class="spacer"></div>
+  <a href="/portal" class="btn" style="text-decoration:none">Portal directory</a>
   <a href="/sitemap" class="btn" style="text-decoration:none" target="_blank" rel="noopener noreferrer">⎇ Branch Map</a>
   <button class="btn" onclick="openLive()">↗ Open Live</button>
   <button class="btn" id="html-toggle-btn" onclick="toggleEditor()">⟨/⟩ HTML</button>
@@ -439,7 +440,9 @@ logHead.addEventListener('click', () => {
 
 sidebar.appendChild(logWrap);
 
-fetch('/api/pages').then(r => r.json()).then(data => {
+fetch('/api/pages').then(r => { if (!r.ok) throw new Error('pages ' + r.status); return r.json(); })
+  .catch(() => fetch('/assets/pages.json').then(r => r.json()))
+  .then(data => {
 const PAGES = pagesFromData(data);
 let currentSectionBody = null;
 let currentSectionInactive = false;

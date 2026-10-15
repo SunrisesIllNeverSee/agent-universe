@@ -161,14 +161,16 @@ async def dashboard_page() -> FileResponse:
 # async def admin_page() -> FileResponse:
 #     return FileResponse(state.frontend_dir / "admin.html")
 
-@router.get("/mapsite")
-async def mapsite_page() -> FileResponse:
+@router.get("/sitemap")
+async def sitemap_page() -> FileResponse:
+    # /sitemap is the one site-map page (P7); matches Vercel cleanUrls serving sitemap.html.
     return FileResponse(state.frontend_dir / "sitemap.html")
 
 
-@router.get("/sitemap")
-async def sitemap_redirect():
-    return RedirectResponse("/mapsite", status_code=301)
+@router.get("/mapsite")
+async def mapsite_redirect() -> RedirectResponse:
+    # Alias of /sitemap; mirrors vercel.json (302 until the owner confirms).
+    return RedirectResponse("/sitemap", status_code=302)
 
 
 # ── Page-related API endpoints ───────────────────────────────────────────────

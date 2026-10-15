@@ -274,3 +274,31 @@ def test_registration_doors_labelled_people_vs_agents():
     idx = (FRONTEND / "index.html").read_text()
     assert "For agents" in idx and "for people" in idx.lower()
     assert "JOIN HERE" in (FRONTEND / "entry.html").read_text()
+
+
+# ── 5. Directories + profile templates ───────────────────────────────────────
+def test_mapsite_is_an_alias_of_sitemap_on_both_hosts():
+    assert vercel_redirects()["/mapsite"][0] == "/sitemap"
+    assert pages_py_redirects()["/mapsite"][0] == "/sitemap"
+    assert "/sitemap" not in pages_py_redirects(), "/sitemap serves the page on Railway too"
+    assert "/mapsite" not in [r["source"] for r in VERCEL["rewrites"]]
+    assert route_resolves("/sitemap")
+
+
+def test_portal_and_sitemap_both_kept_and_cross_linked_with_static_fallback():
+    portal = (FRONTEND / "portal.html").read_text()
+    sitemap = (FRONTEND / "sitemap.html").read_text()
+    assert 'href="/sitemap"' in portal
+    assert 'href="/portal"' in sitemap
+    for html in (portal, sitemap):
+        assert "/assets/pages.json" in html
+    assert "/portal" not in vercel_redirects()
+
+
+def test_agent_profile_templates_not_merged_behaviours_differ():
+    # agent.html renders a hard-coded AGENTS table; agent-profile.html fetches the
+    # live API. They are not equivalent, so both stay (reported, not redirected).
+    assert "fetch('/api/agents/'" in (FRONTEND / "agent-profile.html").read_text()
+    assert "fetch(" not in (FRONTEND / "agent.html").read_text().split("const AGENTS")[1]
+    srcs = {r["source"] for r in VERCEL["rewrites"]}
+    assert {"/agent/:slug", "/profile/:handle"} <= srcs

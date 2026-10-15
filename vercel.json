@@ -8,6 +8,7 @@
   },
   "redirects": [
     { "source": "/openroles", "destination": "/helpwanted", "statusCode": 301 },
+    { "source": "/mapsite", "destination": "/sitemap", "statusCode": 302 },
     { "source": "/marketplace", "destination": "/kassa?tab=products", "statusCode": 302 },
     { "source": "/3d", "destination": "/world", "statusCode": 301 },
     { "source": "/economy", "destination": "/economics", "statusCode": 301 },
@@ -33,7 +34,6 @@
     { "source": "/.well-known/mcp/server-card.json", "destination": "/.well-known/mcp-server-card.json" },
     { "source": "/portal", "destination": "/portal.html" },
     { "source": "/moses", "destination": "/moses.html" },
-    { "source": "/mapsite", "destination": "/sitemap.html" },
     { "source": "/api/:path*", "destination": "https://agent-universe-production.up.railway.app/api/:path*" },
     { "source": "/mcp", "destination": "https://agent-universe-production.up.railway.app/mcp" },
     { "source": "/mcp/:path*", "destination": "https://agent-universe-production.up.railway.app/mcp/:path*" },
