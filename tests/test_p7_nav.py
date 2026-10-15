@@ -152,3 +152,95 @@ def test_refinery_switchboard_are_coming_entries_not_modes():
 def test_shell_reachable_from_menu_and_shell_uses_helpwanted():
     assert _cfg()["menu"]["shell"]["href"] == "/shell"
     assert '"/openroles"' not in (FRONTEND / "shell.html").read_text()
+
+
+# ── helpers: redirects declared in pages.py (Railway host) ───────────────────
+def pages_py_redirects() -> dict:
+    """{route: (destination, status)} for @router.get handlers that only redirect."""
+    src = (ROOT / "app" / "routes" / "pages.py").read_text()
+    out = {}
+    for m in re.finditer(
+        r'@router\.get\("([^"]+)"[^)]*\)\s*\nasync def \w+\([^)]*\)[^:]*:\n(?:\s+#[^\n]*\n)*\s+return RedirectResponse\(\s*"([^"]+)"(?:,\s*status_code=(\d+))?',
+        src,
+    ):
+        out[m.group(1)] = (m.group(2), int(m.group(3) or 307))
+    return out
+
+
+def vercel_redirects() -> dict:
+    return {
+        r["source"]: (r["destination"], r.get("statusCode", 307))
+        for r in VERCEL.get("redirects", [])
+    }
+
+
+# ── 3. KA§§A is the single Find Work door ────────────────────────────────────
+def test_vercel_json_is_valid_and_patterns_are_simple():
+    json.loads((ROOT / "vercel.json").read_text())
+
+    def depth_ok(pattern: str) -> bool:
+        depth = 0
+        for ch in pattern:
+            if ch == "(":
+                depth += 1
+                if depth > 1:
+                    return False
+            elif ch == ")":
+                depth -= 1
+        return depth == 0
+
+    patterns = []
+    for key in ("redirects", "rewrites", "headers"):
+        for rule in VERCEL.get(key, []):
+            patterns.append(rule["source"])
+            for h in rule.get("has", []):
+                patterns.append(h.get("value", ""))
+    for pat in patterns:
+        assert depth_ok(pat), f"nested regex group in vercel pattern: {pat}"
+
+
+def test_every_vercel_redirect_target_resolves():
+    for src, (dest, _status) in vercel_redirects().items():
+        assert route_resolves(dest), f"{src} -> {dest} does not resolve"
+
+
+def test_kassa_tabs_are_deep_linkable():
+    html = (FRONTEND / "kassa.html").read_text()
+    tabs = re.findall(r'data-tab="(\w+)"', html)
+    assert set(tabs) >= {"iso", "products", "bounties", "hiring", "services", "contributions"}
+    assert "URLSearchParams(location.search).get('tab')" in html
+    assert "location.hash" in html
+
+
+def test_aliases_openroles_and_marketplace_redirect_not_404():
+    vr = vercel_redirects()
+    assert vr["/openroles"][0] == "/helpwanted"
+    assert vr["/marketplace"][0] == "/kassa?tab=products"
+    py = pages_py_redirects()
+    assert py["/openroles"][0] == "/helpwanted"
+    assert py["/marketplace"][0] == "/kassa?tab=products"
+
+
+def test_standalone_kassa_pages_kept_with_prominent_live_link():
+    # They carry unique editorial copy + FAQ JSON-LD (no listings), so they are kept
+    # and cross-linked to the live tab instead of being redirected.
+    vr = vercel_redirects()
+    for route, tab in (
+        ("products", "products"), ("hiring", "hiring"), ("services", "services"),
+        ("iso-collaborators", "iso"), ("bountyboard", "bounties"),
+    ):
+        assert f"/{route}" not in vr, f"/{route} must stay a real page"
+        html = (FRONTEND / f"{route}.html").read_text()
+        assert 'class="live-door"' in html
+        assert f'href="/kassa?tab={tab}"' in html
+
+
+def test_bountyboard_stays_editorial_not_redirected():
+    assert "/bountyboard" not in vercel_redirects()
+    assert "/bountyboard" not in pages_py_redirects()
+    assert "/bountyboard" in _all_kassa_paths()
+
+
+def _all_kassa_paths():
+    kassa = next(m for m in _cfg()["menu"]["modes"] if m["id"] == "kassa")
+    return kassa["paths"]

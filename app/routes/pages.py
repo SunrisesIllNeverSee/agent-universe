@@ -346,8 +346,9 @@ async def products_page() -> FileResponse:
 
 
 @router.get("/marketplace")
-async def marketplace_page() -> FileResponse:
-    return FileResponse(state.frontend_dir / "products.html")
+async def marketplace_page() -> RedirectResponse:
+    # Alias retired (P7): KA§§A is the single Find Work door; mirrors vercel.json.
+    return RedirectResponse("/kassa?tab=products", status_code=302)
 
 
 @router.get("/about")
