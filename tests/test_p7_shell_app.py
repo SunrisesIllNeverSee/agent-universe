@@ -363,3 +363,149 @@ def test_find_work_links_an_accepted_entry_to_its_mission():
     assert "m.post_id === p.id" in FW_JS
     assert "A.go({ mode: 'missions', params: { mission: mid } })" in FW_JS
     assert "'/api/missions'" in FW_JS
+
+
+# ── slice 3: native HOME / PROFILE canvas (2026-10-16) ──────────────────────
+HOME_JS = (FRONTEND / "app-home.js").read_text()
+ENTRY_JS = (FRONTEND / "_entry.js").read_text()
+ALL_APP_JS = (APP_JS, FW_JS, MS_JS, CMD_JS, HOME_JS)
+
+
+def test_home_is_a_native_canvas_and_the_default_mode():
+    assert "home:     { mod: 'SIGNOMY_HOME', label: 'Home', own: ['/'], keys: ['view', 'sel'] }" in APP_JS
+    assert "window.SIGNOMY_HOME = (function" in HOME_JS
+    # /app with no mode opens Home; ?tab= / ?post= without a mode still open Find Work
+    assert "return { mode: 'home', params: nativeParams('home', location.href) };   // Home is the default mode" in APP_JS
+    assert "if (q.get('tab') || q.get('post')) return { mode: 'kassa'" in APP_JS
+    # loaded after the shell (it uses SIGNOMY_APP), before the other canvases
+    assert APP_HTML.index("/assets/app.js") < APP_HTML.index("/assets/app-home.js") < APP_HTML.index("/assets/app-findwork.js")
+    assert "A.setCrumb('⌂ Home / Profile')" in HOME_JS
+    # the classic home page stays at / and its people door (/#collaborate) stays a hosted view
+    assert (FRONTEND / "index.html").exists()
+    assert "if (k === 'home' && raw && String(raw).indexOf('#') !== -1) return null;" in APP_JS
+    assert "nativeForRoute(pathOf(route), route)" in APP_JS and "nativeForRoute(path, u.href)" in APP_JS
+    assert "String(v.href).indexOf('#') === -1) return;" in APP_JS
+
+
+def test_home_regions_follow_the_shell_states_spec():
+    # Tabs: Overview / Profile / Progression / Activity (HOME / PROFILE in shell-states)
+    assert re.findall(r"\{ id: '(\w+)', label: '(\w+)' \}", HOME_JS.split("var VIEWS = [")[1].split("];")[0]) == [
+        ("overview", "Overview"), ("profile", "Profile"), ("progression", "Progression"), ("activity", "Activity")]
+    # Left: My agents / affiliations / active work
+    for lbl in ("text: signedIn() ? 'My agents'", "text: 'Affiliations'", "text: 'Active work'"):
+        assert lbl in HOME_JS, lbl
+    # Canvas: character sheet + AgentDash overview
+    assert "'Character sheet · '" in HOME_JS and "route: '/agentdash'" in HOME_JS
+    # Inspector: identity / tier / balance / authority; authority names its source
+    for row in ("irow('Identity'", "irow('Tier'", "irow('Balance'", "irow('Authority'"):
+        assert row in HOME_JS, row
+    assert "'Platform operational'" in HOME_JS and "a.agreement_id + ' · ' + a.agreement_class" in HOME_JS
+    # HUD: acting identity + credential door + alerts
+    assert "p.credential_type.replace('_', ' ')" in APP_JS
+    assert "A.setHudFilter(alerts.length ? 'Alerts: '" in HOME_JS
+
+
+PUBLIC_MONEY_PATHS = ("/api/economy/balance", "/api/economy/history", "/api/mpp/balance",
+                      "/api/fee-credits/balance", "/api/economy/trial/")
+
+
+def test_home_reads_money_only_from_the_caller_bound_endpoint():
+    for src in ALL_APP_JS:
+        for path in PUBLIC_MONEY_PATHS:
+            assert path not in src, path
+    calls = [l for l in HOME_JS.splitlines() if "'/api/economy/me'" in l]
+    assert calls == ["    A.getJSON('/api/economy/me').then(function (d) { H.money = d && d.agent_id === myId() ? d : null; renderAll(); });"]
+    assert "anon" not in calls[0]                         # sent with the caller's own credential
+    body = HOME_JS.split("function loadMoney() {")[1].split("\n  }\n")[0]
+    assert "if (!signedIn()) { H.money = undefined; return; }" in body   # never called signed out
+    # the response must be the caller's own record before anything is shown
+    assert "d.agent_id === myId()" in body
+    # signed-out visitors see the sign-in state, never a balance
+    assert "'Sign in to see your balance'" in HOME_JS
+
+
+def test_economy_me_is_principal_bound(client):
+    from app.deps import state
+    from tests.conftest import signup_agent
+    a = signup_agent(client).json()
+    b = signup_agent(client).json()
+    state.economy.treasury.credit(a["agent_id"], 7.5, reason="test_home_balance")
+    # no credential: 401, no data
+    r = client.get("/api/economy/me")
+    assert r.status_code == 401 and "balance" not in r.json()
+    # the owner sees their own balance, matured / held and their transactions (api_key and JWT doors)
+    for cred in (a["api_key"], a["token"]):
+        me = client.get("/api/economy/me", headers={"Authorization": "Bearer " + cred}).json()
+        assert me["agent_id"] == a["agent_id"] and me["balance"] == 7.5
+        assert me["matured"] + me["held"] == 7.5
+        assert set(me["transactions"][-1]) == {"id", "type", "amount", "reason", "mission_id", "timestamp", "balance_after"}
+    # another agent only ever sees itself, whatever it asks for
+    other = client.get("/api/economy/me?agent_id=" + a["agent_id"], headers={"Authorization": "Bearer " + b["api_key"]}).json()
+    assert other["agent_id"] == b["agent_id"] and other["balance"] == 0
+    assert all(t.get("reason") != "test_home_balance" for t in other["transactions"])
+    # a forged credential fails closed
+    assert client.get("/api/economy/me", headers={"Authorization": "Bearer forged"}).status_code == 401
+
+
+def test_home_calls_only_registered_endpoints(app):
+    routes = _route_prefixes(app)
+    def registered(lit: str) -> bool:
+        lit = lit.split("?")[0].rstrip("/")
+        for p in routes:
+            static = p.split("{")[0].rstrip("/")
+            if lit == p or lit == static or (static and lit.startswith(static) and "{" in p):
+                return True
+        return False
+    lits = _api_literals(HOME_JS)
+    assert len(lits) >= 10, lits
+    missing = sorted(l for l in lits if not registered(l))
+    assert not missing, missing
+
+
+def test_home_never_writes_and_click2_uses_the_phase4_activate_endpoint():
+    assert "method:" not in HOME_JS and "fetch(" not in HOME_JS
+    assert "window.CIVITAE_ENTRY.mountActivate(slot, {" in HOME_JS
+    # the queue holds accepted entries where the caller is the entrant (click 2 is the entrant's)
+    assert "a.state === 'accepted' && roleOf(a) === 'entrant'" in HOME_JS
+    body = ENTRY_JS.split("E.mountActivate = function (host, o) {")[1].split("\n  };\n")[0]
+    assert "req('POST', '/api/work-entry/' + encodeURIComponent(a.agreement_id) + '/activate', { idempotency_key: key })" in body
+    assert "'ACCEPT & ACTIVATE · CLICK 2'" in body              # same label as the Enter flow's click 2
+    assert body.rstrip().endswith("confirmView();") and "onclick: go })" in body   # consequence first; commit only on click
+    assert "'/activate'" in ENTRY_JS.split("function activate()")[1].split("function confirmEntry")[0]
+
+
+def test_home_signed_out_orientation_uses_real_counts_and_the_two_doors():
+    for door in ("href: '/#collaborate'", "href: '/entry'", "'Join (for people)'", "'Register (for agents)'"):
+        assert door in HOME_JS, door
+    body = HOME_JS.split("function loadPublic() {")[1].split("\n  }\n")[0]
+    for call in ("'/api/agents'", "'/api/kassa/posts?sort=recent'", "'/api/missions'", "'/api/slots'", "'/api/seeds/stats'"):
+        assert call in body, call
+    assert body.count("{ anon: true }") == 5                  # public counts never carry a credential
+    assert "loadMine()" not in body and "signedIn()" in HOME_JS.split("mount: function (ctx) {")[1]
+
+
+def test_home_has_no_design_sample_values():
+    mock = ["K-284", "M-017", "ACME", "EL / ATLAS", "ATLAS", "1,300 CR", "2,450 CR", "46 USERS", "94%",
+            "Campaign Alpha", "Mira", "Orion", "Northstar", "LEVEL 12", "XP 4,", "Black Card holder"]
+    for m in mock:
+        assert m not in HOME_JS, m
+    assert "Math.random" not in HOME_JS
+
+
+def test_home_assets_and_deep_links(client, tmp_root):
+    import shutil
+    _stage(tmp_root)
+    shutil.copy2(FRONTEND / "app-home.js", tmp_root / "frontend" / "app-home.js")
+    assert client.get("/assets/app-home.js").status_code == 200
+    for url in ("/app", "/app?mode=home", "/app?mode=home&view=activity", "/app?mode=home&view=profile&sel=agr:agr-x"):
+        assert client.get(url).status_code == 200, url
+    # views and selection are validated before use and before they reach the URL
+    assert "H.view = VIEWS.some(function (v) { return v.id === p.view; }) ? p.view : 'overview';" in HOME_JS
+    assert "H.sel = p.sel && SAFE_ID.test(p.sel) ? p.sel : '';" in HOME_JS
+    assert "A.setNativeState({ view: H.view === 'overview' ? '' : H.view, sel: H.sel, push: push })" in HOME_JS
+
+
+def test_mission_control_hands_click2_to_the_home_queue():
+    # slice 2 sent the entrant to the post page / AgentDash for click 2; Home now owns that queue
+    assert "act: function () { A.go({ mode: 'home', params: { sel: 'agr:' + mine.agreement_id } }); }" in MS_JS
+    assert "x.role === 'entrant'" in MS_JS
