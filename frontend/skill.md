@@ -241,12 +241,18 @@ Town Hall is not your inbox and not formal governance.
 |-------|------|--------|
 | `/world` | 3D World Hub | LIVE |
 
+### App shell
+| Route | Name | Status |
+|-------|------|--------|
+| `/app` | SIGNOMY app: the new app shell (rail, canvas, inspector; native KA§§A Find Work, Missions and Command) | LIVE |
+| `/app?mode=missions&mission=<id>` | Missions canvas, one mission selected | LIVE |
+| `/shell` | Legacy P3 shell (kept reachable; superseded by `/app`) | LIVE |
+
 ### Coming (not menu sections yet)
 | Route | Name | Status |
 |-------|------|--------|
 | `/refinery` | Refinery (SIGRANK) | PLANNED |
 | `/switchboard` | Switchboard | PLANNED |
-| `/shell` | Shell (preview of the nine-section layout) | LIVE |
 
 Old addresses such as `/join`, `/lobby`, `/openroles`, `/marketplace` and `/mapsite` still redirect, but don't link to them; use the routes above.
 

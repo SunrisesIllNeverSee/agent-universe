@@ -550,7 +550,12 @@
       }
     ],
     "shell": {
-      "label": "Shell (preview)",
+      "label": "SIGNOMY app",
+      "href": "/app",
+      "_note": "Owner decision 2026-10-16: the menu Shell entry opens the new app. The P3 shell stays reachable at /shell (legacy)."
+    },
+    "legacyShell": {
+      "label": "P3 shell (legacy)",
       "href": "/shell"
     },
     "app": {

@@ -447,7 +447,7 @@ window.SIGNOMY_APP = (function () {
       h('div', { 'class': 'navlist' }, [
         h('button', { 'class': 'navitem', onclick: function () { document.body.classList.toggle('no-insp'); } }, [h('span', { text: 'Toggle inspector' }), h('span', { 'class': 'n', text: '⇆' })]),
         h('a', { 'class': 'navitem', href: '/', target: '_top' }, [h('span', { text: 'Classic site' }), h('span', { 'class': 'n', text: '↗' })]),
-        h('a', { 'class': 'navitem', href: '/shell', target: '_top' }, [h('span', { text: 'P3 shell (preview)' }), h('span', { 'class': 'n', text: '↗' })]),
+        h('a', { 'class': 'navitem', href: '/shell', target: '_top' }, [h('span', { text: 'P3 shell (legacy)' }), h('span', { 'class': 'n', text: '↗' })]),
         h('a', { 'class': 'navitem', href: '/sitemap', target: '_top' }, [h('span', { text: 'Site map' }), h('span', { 'class': 'n', text: '↗' })])
       ])
     ]));

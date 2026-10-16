@@ -220,3 +220,26 @@ def test_no_design_tool_ids_in_frontend():
             if pat.search(p.read_text(errors="ignore")):
                 hits.append(str(p.relative_to(ROOT)))
     assert not hits, hits
+
+
+# ── slice 2: owner decisions (2026-10-16) ───────────────────────────────────
+def test_menu_shell_entry_opens_the_app_and_legacy_shell_stays():
+    for menu in (_menu(), json.loads((FRONTEND / "pages.json").read_text())["menu"]):
+        assert menu["shell"]["href"] == "/app"
+        assert menu["legacyShell"]["href"] == "/shell"
+    # the nav dropdown renders the registry's shell entry (now the app)
+    assert "dropLinks.push({ label: MENU.shell.label, href: MENU.shell.href })" in NAV_JS
+    skill = (FRONTEND / "skill.md").read_text()
+    assert "| `/app` | SIGNOMY app" in skill and "| `/shell` | Legacy P3 shell" in skill
+    assert (FRONTEND / "shell.html").exists()          # the legacy shell is not deleted
+
+
+def test_no_nav_v2_cache_key_remains():
+    stale = []
+    for base in (FRONTEND, ROOT / "app"):
+        for p in base.rglob("*"):
+            if p.is_file() and p.suffix in {".html", ".js", ".py", ".md", ".json"}:
+                if "_nav.js?v=2" in p.read_text(errors="ignore"):
+                    stale.append(str(p.relative_to(ROOT)))
+    assert not stale, stale
+    assert "/assets/_nav.js?v=3" in (FRONTEND / "missions.html").read_text()

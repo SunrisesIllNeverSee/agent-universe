@@ -150,7 +150,11 @@ def test_refinery_switchboard_are_coming_entries_not_modes():
 
 
 def test_shell_reachable_from_menu_and_shell_uses_helpwanted():
-    assert _cfg()["menu"]["shell"]["href"] == "/shell"
+    # owner decision 2026-10-16: the menu "Shell" entry opens the new app (/app);
+    # the P3 shell stays reachable at /shell as the legacy shell.
+    assert _cfg()["menu"]["shell"]["href"] == "/app"
+    assert _cfg()["menu"]["legacyShell"]["href"] == "/shell"
+    assert route_resolves("/shell")
     assert '"/openroles"' not in (FRONTEND / "shell.html").read_text()
 
 
