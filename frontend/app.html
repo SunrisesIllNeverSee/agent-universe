@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="SIGNOMY app: persistent shell with native KA§§A Find Work, Missions and Command canvases.">
-<title>SIGNOMY — KA§§A Find Work</title>
+<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions and Command canvases.">
+<title>SIGNOMY — Home</title>
 <link rel="icon" href="/assets/signomy-icon.svg" type="image/svg+xml">
 <style>
 /* Visual language: the approved Find Work / shared-component designs (P2_FINAL),
@@ -492,13 +492,51 @@ body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
   .evrow{grid-template-columns:1fr 1fr}
   .tbl{font-size:10px} .tbl th:nth-child(n+5),.tbl td:nth-child(n+5){display:none}
 }
+/* Home / Profile (slice 3): character sheet, activation queue, doors */
+.hm-doors{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.hm-door{display:flex;flex-direction:column;gap:4px;border:1px solid;border-radius:16px;padding:15px 16px 13px;text-decoration:none;min-width:0}
+.hm-door .k{font-size:8.5px;letter-spacing:.16em;text-transform:uppercase}
+.hm-door .t{font-size:17px;font-weight:500;color:var(--txt)}
+.hm-door p{font-size:10.5px;line-height:1.7}
+.hm-door .go{margin-top:6px;font-size:9px;letter-spacing:.12em;text-transform:uppercase}
+.hm-door.people{background:var(--amber-bg);border-color:var(--amber-line)} .hm-door.people .k,.hm-door.people .go{color:var(--gold)} .hm-door.people p{color:#9C8E72}
+.hm-door.agents{background:var(--id-bg);border-color:var(--green-line)} .hm-door.agents .k,.hm-door.agents .go{color:var(--green)} .hm-door.agents p{color:#7E8F82}
+.hm-door:hover{filter:brightness(1.12)}
+.stats.hm-stats5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.hm-signin{max-width:620px} .hm-signin .btn2{width:max-content}
+.hm-wrap{min-height:0;align-items:start}
+.hm-main{min-width:0}
+.hm-bh{display:flex;justify-content:space-between;gap:10px;font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:#6D747B;margin-bottom:10px}
+.hm-bh .k{color:var(--gold-dim)}
+.hm-qrow{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--gold-line);background:var(--gold-bg);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.hm-qrow .t{font-size:12.5px;color:var(--txt);overflow-wrap:anywhere}
+.hm-qrow .s{font-size:9px;color:var(--dim2);margin-top:2px;overflow-wrap:anywhere}
+.hm-qacts{display:flex;gap:6px;flex:none}
+.hm-qacts .btn2{height:30px}
+.hm-act{margin:-2px 0 10px}
+.hm-list{display:flex;flex-direction:column;gap:6px;margin-top:9px}
+.hm-li{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;border:1px solid var(--item-line);background:var(--item);border-radius:9px;padding:7px 9px;min-width:0}
+.hm-li:hover{border-color:#3A3F45}
+.hm-li.on{border-color:var(--gold);background:var(--gold-bg)}
+.hm-li b{font-weight:400;font-size:10.5px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-li span{font-size:8.5px;color:var(--dim2);letter-spacing:.03em;overflow-wrap:anywhere}
+.tbl tr.hm-tr{cursor:pointer} .tbl tr.hm-tr:hover td{color:var(--txt)} .tbl tr.hm-tr.on td{color:var(--gold-txt);background:rgba(199,163,90,.07)}
+.hm-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1320px){ .stats.hm-stats5{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:980px){ .hm-cols{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:760px){
+  .hm-doors{grid-template-columns:minmax(0,1fr)}
+  .cv-btns{flex-wrap:wrap}
+  .stats.hm-stats5{grid-template-columns:1fr 1fr}
+  .hm-qrow{flex-direction:column;align-items:stretch} .hm-qacts .btn2{flex:1;justify-content:center}
+}
 </style>
 </head>
 <body>
 <div id="app">
   <header id="topbar">
     <a class="brand" href="/app" aria-label="SIGNOMY app home">SIGNOMY</a>
-    <span class="crumb" id="crumb">§ KA§§A / Find Work</span>
+    <span class="crumb" id="crumb">⌂ Home / Profile</span>
     <nav id="tabs" aria-label="Context tabs"></nav>
     <span class="top-sp"></span>
     <div id="chips" aria-live="polite"></div>
@@ -513,7 +551,7 @@ body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
   <aside id="sidebar" aria-label="Context sidebar"></aside>
 
   <main id="canvas" aria-label="Canvas">
-    <section id="native" aria-label="Find Work"></section>
+    <section id="native" aria-label="Native canvas"></section>
     <section id="hosted" aria-label="Hosted page">
       <div id="hosted-bar"><span>Hosted</span><span class="path" id="hosted-path">—</span><a id="hosted-out" href="/" target="_top">Open page directly ↗</a></div>
       <iframe id="frame" title="Hosted SIGNOMY page"></iframe>
@@ -540,6 +578,7 @@ body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
 <script src="/assets/_ws.js"></script>
 <script src="/assets/_entry.js"></script>
 <script src="/assets/app.js"></script>
+<script src="/assets/app-home.js"></script>
 <script src="/assets/app-findwork.js"></script>
 <script src="/assets/app-missions.js"></script>
 <script src="/assets/app-command.js"></script>

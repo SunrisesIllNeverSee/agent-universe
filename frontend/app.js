@@ -72,6 +72,7 @@ window.SIGNOMY_APP = (function () {
   // Modes with a native canvas. own = the classic route(s) the canvas replaces inside the app
   // (a hosted link to one of them switches to the canvas); keys = the URL params it keeps.
   var NATIVE = {
+    home:     { mod: 'SIGNOMY_HOME', label: 'Home', own: ['/'], keys: ['view', 'sel'] },
     kassa:    { mod: 'SIGNOMY_FINDWORK', label: 'Find Work', own: ['/kassa'], keys: ['tab', 'post'] },
     missions: { mod: 'SIGNOMY_MISSIONS', label: 'Mission Control', own: ['/missions'], keys: ['mission', 'slot', 'view'] },
     command:  { mod: 'SIGNOMY_COMMAND', label: 'Hub', own: ['/command'], keys: ['mission', 'panel'] }
@@ -79,6 +80,12 @@ window.SIGNOMY_APP = (function () {
   function nativeFor(path) {
     var k = Object.keys(NATIVE).filter(function (id) { return NATIVE[id].own.indexOf(path) !== -1; })[0];
     return k || null;
+  }
+  // raw = the full route: "/#collaborate" (the people door on the classic home page) stays hosted.
+  function nativeForRoute(path, raw) {
+    var k = nativeFor(path);
+    if (k === 'home' && raw && String(raw).indexOf('#') !== -1) return null;
+    return k;
   }
   // Params a classic route carries into its native canvas (/missions?mission=X, /command?mission=X).
   function nativeParams(id, route) {
@@ -174,12 +181,13 @@ window.SIGNOMY_APP = (function () {
     var route = allowedRoute(q.get('route'));
     var mode = modeById(q.get('mode') || '');
     if (route && pathOf(route) === '/kassa') return { mode: 'kassa', tab: kassaTab(route), post: q.get('post') || '' };
-    var nid = route ? nativeFor(pathOf(route)) : null;
+    var nid = route ? nativeForRoute(pathOf(route), route) : null;
     if (nid) return { mode: nid, params: nativeParams(nid, route) };
     if (route) { var rm = modeForRoute(route); return { mode: rm ? rm.id : (mode ? mode.id : 'home'), route: route }; }
     if (mode && NATIVE[mode.id] && mode.id !== 'kassa') return { mode: mode.id, params: nativeParams(mode.id, location.href) };
     if (mode) return { mode: mode.id, tab: q.get('tab') || '', post: q.get('post') || '' };
-    return { mode: 'kassa', tab: q.get('tab') || '', post: q.get('post') || '' };
+    if (q.get('tab') || q.get('post')) return { mode: 'kassa', tab: q.get('tab') || '', post: q.get('post') || '' };
+    return { mode: 'home', params: nativeParams('home', location.href) };   // Home is the default mode
   }
 
   // ── Rail ──────────────────────────────────────────────────────────────────
@@ -242,7 +250,7 @@ window.SIGNOMY_APP = (function () {
       tabs.push({ label: nat.label, on: !S.route, act: function () { go({ mode: mode.id, tab: S.tab, params: S.params }); } });
       mode.views.forEach(function (v) {
         if (pathOf(v.href) === '/kassa') return;             // the six tabs are Find Work filters
-        if (nat.own.indexOf(pathOf(v.href)) !== -1) return;   // the native canvas is that view
+        if (nat.own.indexOf(pathOf(v.href)) !== -1 && String(v.href).indexOf('#') === -1) return;   // the native canvas is that view
         tabs.push({ label: v.label, on: S.route === v.href, act: function () { go({ mode: mode.id, route: v.href }); } });
       });
     } else {
@@ -265,7 +273,7 @@ window.SIGNOMY_APP = (function () {
     if (!A.hasCredential()) return Promise.resolve(null);
     return A.getJSON('/api/principal').then(function (p) {
       if (!p || !p.kind) return null;
-      var out = { kind: p.kind, agent_id: p.agent_id, name: p.agent_id || p.kind };
+      var out = { kind: p.kind, agent_id: p.agent_id, name: p.agent_id || p.kind, credential_type: p.credential_type || '' };
       var ck = window.CIVITAE_AUTH && window.CIVITAE_AUTH.creds();
       if (ck && ck.agentData && ck.agentData.name && ck.agentId === p.agent_id) out.name = ck.agentData.name;
       var jwt = store('kassa_jwt') || store('kassa_token');
@@ -297,7 +305,7 @@ window.SIGNOMY_APP = (function () {
   function hudIdentity() {
     var p = A.principal;
     $('hud-me').textContent = p ? p.name : 'Guest';
-    $('hud-reg').textContent = p ? (p.kind === 'agent' ? 'Registered' : p.kind) : 'Not signed in';
+    $('hud-reg').textContent = p ? (p.kind === 'agent' ? 'Registered' : p.kind) + (p.credential_type ? ' · ' + p.credential_type.replace('_', ' ') : '') : 'Not signed in';
   }
   A.governance = null;
   function hudState() {
@@ -354,9 +362,10 @@ window.SIGNOMY_APP = (function () {
     var path = u.pathname;
     // A hosted link back to the classic KA§§A board opens the native canvas instead.
     if (path === '/kassa') { go({ mode: 'kassa', tab: u.searchParams.get('tab') || '' }); return; }
-    var nid = nativeFor(path);
+    var nid = nativeForRoute(path, u.href);
     if (nid) { go({ mode: nid, params: nativeParams(nid, u.href) }); return; }
-    var here = path + u.search;
+    // keep the hash on the home page: /#collaborate is the people door (hosted), / alone is native Home
+    var here = path + u.search + (path === '/' && /^#[A-Za-z0-9_-]+$/.test(u.hash) ? u.hash : '');
     if (S.route && here !== S.route && allowedRoute(here)) {
       S.route = here;
       var m = modeForRoute(here);
@@ -501,7 +510,7 @@ window.SIGNOMY_APP = (function () {
     var mode = modeById(o.mode) || modeById('kassa');
     var route = o.route ? allowedRoute(o.route) : null;
     if (route && pathOf(route) === '/kassa') { o.tab = kassaTab(route); route = null; }
-    var nid = route ? nativeFor(pathOf(route)) : null;
+    var nid = route ? nativeForRoute(pathOf(route), route) : null;
     if (nid && nid !== 'kassa') { mode = modeById(nid); o.params = nativeParams(nid, route); route = null; }
     S.mode = mode.id;
     document.body.classList.remove('side-open', 'insp-open');

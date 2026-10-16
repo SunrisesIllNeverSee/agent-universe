@@ -343,9 +343,10 @@ window.SIGNOMY_MISSIONS = (function () {
     var id = midOf(m), open = firstOpen(id), mine = myEntryFor(id);
     if (isEnded(m)) return { label: 'Mission ended', why: 'No further transitions.', act: null };
     if (stateOf(m) === 'published') {
-      // Click 2 lives with the entry: on the post's page (entrant panel) for post-origin missions.
-      if (mine && mine.state === 'accepted') return { label: 'Second confirmation', why: 'Your entry is accepted; activating it (click 2) makes the mission active.',
-        act: function () { A.openHosted(m.post_id ? '/kassa/post/' + m.post_id : '/agentdash'); } };
+      // Click 2 lives in the Home activation queue (slice 3), for post- and slot-origin entries alike.
+      if (mine && mine.state === 'accepted' && (mine.principals || []).some(function (x) { return x.id === (A.principal && A.principal.agent_id) && x.role === 'entrant'; }))
+        return { label: 'Second confirmation', why: 'Your entry is accepted; activating it (click 2) in your Home activation queue makes the mission active.',
+          act: function () { A.go({ mode: 'home', params: { sel: 'agr:' + mine.agreement_id } }); } };
       return { label: 'Awaiting second confirmation', why: 'The entrant activates the accepted entry; until then the mission stays published.', act: null };
     }
     if (open) return { label: 'Enter open slot', why: 'Opens the Agreement path for ' + open.role + ' (' + open.grid_ref + ').', act: function () { enterSlot(open, m); } };
