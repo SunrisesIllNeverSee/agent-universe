@@ -8,6 +8,7 @@
 //   CIVITAE_ENTRY.mountPosterPanel(host, opts)    poster side: accept / reject / retire (+ withdraw, activate)
 //   CIVITAE_ENTRY.mountMission(host)              Mission Control: Agreement node, Acceptance record, PROGRESS
 //   CIVITAE_ENTRY.mountMine(host)                 Mission Control: my entries as nodes
+//   CIVITAE_ENTRY.mountActivate(host, {agreement}) Home activation queue: second confirmation (click 2)
 //   CIVITAE_ENTRY.mountDeploy(host, {mode})       ARM DEPLOY preflight (mode "arm") / second confirmation (mode "command")
 window.CIVITAE_ENTRY = (function () {
   'use strict';
@@ -593,6 +594,60 @@ window.CIVITAE_ENTRY = (function () {
       });
       root.appendChild(detail);
     });
+  };
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // 3b. Home activation queue: the entrant's second confirmation (click 2) for an accepted entry.
+  //     Same endpoint and receipt as the Enter flow's "ACCEPT & ACTIVATE · CLICK 2" button:
+  //     POST /api/work-entry/{id}/activate. CONFIRM shows the consequence first; the server
+  //     re-checks authority, governance gate and state, and answers with a receipt + Seed.
+  // ═════════════════════════════════════════════════════════════════════════
+  E.mountActivate = function (host, o) {
+    css();
+    host = $(host);
+    if (!host || !o || !o.agreement) return;
+    var a = o.agreement, key = uuid(), busy = false;
+    var root = h('div', { 'class': 'cve-panel', 'data-testid': 'activate-panel', style: 'margin:0;max-width:none' });
+    host.appendChild(root);
+    var mid = a.objects && a.objects.mission_id;
+    function confirmView() {
+      clear(root);
+      root.appendChild(h('div', { 'class': 'cve-sub', text: 'Second confirmation · click 2' }));
+      root.appendChild(h('h4', { text: a.opportunity_ref || a.agreement_id }));
+      root.appendChild(kv([['Agreement', a.agreement_id], ['Class', a.agreement_class], ['Transition', 'accepted → active'],
+        ['Entry mode', MODE_LABEL[a.entry_mode] || a.entry_mode], ['Mission', mid || 'none bound yet']]));
+      root.appendChild(h('div', { 'class': 'cve-warn', text: 'Activating commits you to this Agreement' +
+        (mid ? ' and makes mission ' + mid + ' active (published → active).' : '.') +
+        (a.entry_mode === 'constitutional' ? ' A constitutional entry also needs its governance gate; the server checks it.' : '') +
+        ' The server records a receipt and a Seed. It cannot be undone by this panel.' }));
+      root.appendChild(h('div', { 'class': 'cve-nav' }, [
+        o.onCancel ? h('button', { 'class': 'cve-btn', type: 'button', text: 'Not now', onclick: function () { o.onCancel(); } }) : null,
+        h('button', { 'class': 'cve-btn primary', type: 'button', 'data-testid': 'activate-click2', disabled: busy,
+          text: busy ? 'Activating…' : 'ACCEPT & ACTIVATE · CLICK 2', onclick: go })
+      ]));
+    }
+    function go() {
+      if (busy) return;
+      busy = true; confirmView();
+      req('POST', '/api/work-entry/' + encodeURIComponent(a.agreement_id) + '/activate', { idempotency_key: key }).then(function (res) {
+        busy = false;
+        clear(root);
+        root.appendChild(h('div', { 'class': 'cve-sub', text: 'Second confirmation · outcome' }));
+        if (!res.ok) {
+          root.appendChild(h('div', { 'class': 'cve-err', 'data-testid': 'activate-error', text: errText(res) }));
+          if (o.onDone) o.onDone(null, res);
+          return;
+        }
+        var ag = res.json.agreement || {}, r = res.json.receipt || {};
+        root.appendChild(h('div', { 'class': 'cve-ok' }, [statePill(ag.state), ' ', h('b', { text: ag.state === 'active' ? 'You are in: entry active' : 'State: ' + ag.state }),
+          h('div', { text: res.json.next || '' })]));
+        root.appendChild(h('div', { 'class': 'cve-rcpt', 'data-testid': 'activate-receipt' }, [h('div', { 'class': 'cve-sub', text: 'Durable receipt' }),
+          kv([['Agreement', ag.agreement_id], ['State', ag.state], ['Receipt', r.receipt_id], ['Transition', (r.from || '') + ' → ' + (r.to || '')],
+              ['Committed', fmt(r.at)], ['Seed', r.seed_doi]])]));
+        if (o.onDone) o.onDone(res.json, res);
+      });
+    }
+    confirmView();
   };
 
   // ═════════════════════════════════════════════════════════════════════════
