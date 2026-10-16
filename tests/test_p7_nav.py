@@ -393,3 +393,26 @@ def test_mode_strip_scrolls_on_narrow_screens():
     js = (Path(__file__).resolve().parents[1] / "frontend" / "_nav.js").read_text()
     assert ".cn-layers{min-width:0;overflow-x:auto" in js
     assert "layers.scrollLeft" in js
+
+
+# ── skill.md (agent onboarding) follows the P7 nav ───────────────────────────
+def _skill_sitemap_routes():
+    s = (FRONTEND / "skill.md").read_text()
+    sec = s.split("## Complete Sitemap", 1)[1].split("\n## ", 1)[0]
+    return re.findall(r"^\| `([^`]+)` \|", sec, re.M)
+
+
+def test_skill_sitemap_routes_resolve_and_avoid_redirect_sources():
+    routes = _skill_sitemap_routes()
+    assert len(routes) > 40
+    redirect_sources = {r["source"] for r in VERCEL.get("redirects", [])}
+    stale = [r for r in routes if r.split("?")[0].split("#")[0] in redirect_sources]
+    assert not stale, f"skill.md lists redirected routes: {stale}"
+    broken = [r for r in routes if r != "/skill.md" and not route_resolves(r)]
+    assert not broken, f"skill.md lists routes that don't resolve: {broken}"
+
+
+def test_skill_sitemap_covers_every_menu_mode():
+    routes = set(_skill_sitemap_routes())
+    for mode in _cfg()["menu"]["modes"]:
+        assert mode["href"] in routes, mode["id"]
