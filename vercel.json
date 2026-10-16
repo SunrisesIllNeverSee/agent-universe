@@ -37,6 +37,7 @@
     { "source": "/.well-known/mcp", "destination": "/.well-known/mcp-server-card.json" },
     { "source": "/.well-known/mcp/server-card.json", "destination": "/.well-known/mcp-server-card.json" },
     { "source": "/portal", "destination": "/portal.html" },
+    { "source": "/app", "destination": "/app.html" },
     { "source": "/moses", "destination": "/moses.html" },
     { "source": "/api/:path*", "destination": "https://agent-universe-production.up.railway.app/api/:path*" },
     { "source": "/mcp", "destination": "https://agent-universe-production.up.railway.app/mcp" },

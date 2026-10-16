@@ -61,6 +61,15 @@ async def shell_page() -> FileResponse:
     return FileResponse(state.frontend_dir / "shell.html")
 
 
+@router.get("/app")
+async def app_page() -> FileResponse:
+    """Phase 7 SIGNOMY app: the persistent shell (nine-mode rail, context sidebar,
+    canvas, inspector, HUD) with the native KA§§A Find Work canvas. Other modes host
+    their existing pages unchanged. Deep links: /app?mode=kassa&tab=iso,
+    /app?route=/missions. Same file on Vercel (cleanUrls + rewrite)."""
+    return FileResponse(state.frontend_dir / "app.html")
+
+
 @router.get("/kassa")
 async def kassa_page() -> FileResponse:
     return FileResponse(state.frontend_dir / "kassa.html")
