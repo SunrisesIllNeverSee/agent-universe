@@ -144,6 +144,38 @@
     if (path === SKIP[s]) return;
   }
 
+  // ── Skip when hosted inside the SIGNOMY app shell (/app, /shell) ─────────────
+  // The shell already draws the rail, tabs and HUD; a second top nav would stack
+  // inside its canvas. Embedded = framed AND (the parent marks itself as the shell,
+  // or ?embed=shell). Outside a frame this never triggers: normal pages keep the nav.
+  function embeddedInShell() {
+    if (window.self === window.top) return false;
+    try {
+      if (new URLSearchParams(window.location.search).get('embed') === 'shell') return true;
+    } catch (e) {}
+    try {
+      return window.parent.document.documentElement.hasAttribute('data-signomy-shell');
+    } catch (e) {
+      return false; // cross-origin parent: not our shell
+    }
+  }
+  if (embeddedInShell()) {
+    document.documentElement.setAttribute('data-shell-embedded', '');
+    // Outside the shell the page's first <nav> is replaced by the global nav (see
+    // inject()). Inside the shell it is hidden instead, so no top nav renders twice.
+    var hideOwnNav = function () {
+      var own = document.querySelector('nav');
+      if (!own) return;
+      var fixed = /fixed|sticky/.test(window.getComputedStyle(own).position);
+      own.style.display = 'none';
+      // a fixed page nav is offset by body padding; without the nav that band is dead space
+      if (fixed && document.body) document.body.style.paddingTop = '0px';
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hideOwnNav);
+    else hideOwnNav();
+    return;
+  }
+
   // ── Fetch page data (cached in sessionStorage) ─────────────────────────────────
   // Resilience: the menu must render even when the Railway API is unreachable.
   // Source order: sessionStorage cache -> /api/pages (live registry) ->
