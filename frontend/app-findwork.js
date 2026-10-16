@@ -6,6 +6,7 @@
 //   GET /api/work-entry/opportunity/post:{id}   entry mode + acceptance rule (+ the caller's standing)
 //   GET /api/kassa/threads                my open threads (signed in)
 //   GET /api/work-entry?live=true         my live WorkEntryAgreements (signed in)
+//   GET /api/missions                     the mission an accepted entry minted (mission.post_id), for Open mission
 //   POST /api/kassa/posts                 Post work (registered-agent credential; operator review)
 // Enter / match opens the Phase 4 Agreement path (CIVITAE_ENTRY.openEnter, _entry.js).
 // Match scoring does not exist yet: it arrives with Switchboard (gated). Where the design shows a
@@ -30,7 +31,7 @@ window.SIGNOMY_FINDWORK = (function () {
   var SAFE_ID = /^[A-Za-z0-9._:-]+$/;
 
   var F = { tab: '', sort: 'recent', q: '', all: null, loading: false, err: false, sel: '',
-            opp: {}, stakes: {}, threads: null, entries: null, ctx: null };
+            opp: {}, stakes: {}, threads: null, entries: null, missions: null, ctx: null };
 
   function clsOf(tab) { return (CLASSES.filter(function (c) { return c.tab === tab; })[0] || {}).cls || (tab || 'Work'); }
   function labelOf(tab) { return (CLASSES.filter(function (c) { return c.tab === tab; })[0] || CLASSES[0]).label; }
@@ -88,6 +89,9 @@ window.SIGNOMY_FINDWORK = (function () {
       renderAll();
       enrich();
     });
+    // Accepting a post's entry mints its mission (published until the entrant's second click);
+    // the mission record carries post_id, which is the link back from the post.
+    A.getJSON('/api/missions', { anon: true }).then(function (r) { F.missions = r && Array.isArray(r.missions) ? r.missions : null; renderInspector(); });
     if (A.hasCredential()) {
       A.getJSON('/api/kassa/threads').then(function (t) { F.threads = Array.isArray(t) ? t : null; renderSidebar(); renderInspector(); });
       A.getJSON('/api/work-entry?live=true').then(function (r) { F.entries = r && Array.isArray(r.entries) ? r.entries : null; renderSidebar(); });
@@ -323,6 +327,11 @@ window.SIGNOMY_FINDWORK = (function () {
     return h('div', { 'class': 'irow' + (ext ? ' ext' : '') }, [h('div', { 'class': 'k', text: k }),
       h('div', { 'class': 'v' + (v === '—' ? ' na' : ''), text: v }), note ? h('div', { 'class': 'n', text: note }) : null]);
   }
+  function missionFor(p, mid) {
+    return (F.missions || []).filter(function (m) {
+      return mid ? (m.id === mid || m.mission_id === mid) : (m.post_id === p.id && m.status !== 'cancelled');
+    }).pop() || null;
+  }
   function myThread(p) {
     return (F.threads || []).filter(function (t) { return t.post_id === p.id && SAFE_ID.test(String(t.thread_id || '')); })[0] || null;
   }
@@ -353,7 +362,11 @@ window.SIGNOMY_FINDWORK = (function () {
     if (p.answer_window_hours) host.appendChild(irow('Answer window', p.answer_window_hours + ' h', 'Declared by the poster.'));
     host.appendChild(irow('Provenance', p.id + ' · ' + origin(p), 'K-number serial; the approval is recorded in the audit trail.'));
     var mid = o && o.objects && o.objects.mission_id;
-    host.appendChild(irow('Mission state', mid ? mid : 'Listing only', mid ? null : 'No mission linked. A mission becomes active only after the Agreement path completes.', true));
+    var mis = missionFor(p, mid);
+    if (mis) mid = mis.id || mis.mission_id;
+    host.appendChild(irow('Mission state', mid ? mid + (mis ? ' · ' + String(mis.status || '').toUpperCase() : '') : 'Listing only',
+      mid ? (mis && mis.status === 'published' ? 'An entry was accepted; the mission stays published until the entrant’s second confirmation.' : null)
+          : 'No mission linked. A mission becomes active only after the Agreement path completes.', true));
     host.appendChild(irow('Ways in', 'Enter = the Agreement path', 'Resolved by the entry mode. A thread or message never counts as entry.', true));
 
     var acts = h('div', { 'class': 'acts' }, [h('span', { 'class': 'lbl', text: 'Actions' })]);
@@ -362,6 +375,10 @@ window.SIGNOMY_FINDWORK = (function () {
     acts.appendChild(h('button', { 'class': 'act enter', disabled: !canEnter, 'aria-disabled': canEnter ? null : 'true',
       onclick: function () { if (canEnter) window.CIVITAE_ENTRY.openEnter({ ref: 'post:' + p.id, title: p.title }); } },
       [h('span', { text: 'Enter / match' }), h('span', { text: '→' })]));
+    if (mid && SAFE_ID.test(String(mid))) {
+      acts.appendChild(h('button', { 'class': 'act', 'data-act': 'open-mission', onclick: function () { A.go({ mode: 'missions', params: { mission: mid } }); } },
+        [h('span', { text: 'Open its mission' }), h('span', { text: '→' })]));
+    }
     var th = myThread(p);
     if (th) {
       acts.appendChild(h('button', { 'class': 'act', onclick: function () { A.openHosted('/kassa/thread/' + th.thread_id); } }, [h('span', { text: 'Open thread' }), h('span', { text: '→' })]));

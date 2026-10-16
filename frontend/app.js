@@ -69,7 +69,25 @@ window.SIGNOMY_APP = (function () {
 
   // ── Registry ──────────────────────────────────────────────────────────────
   var MENU = null, MODES = [], PAGES = [];
-  var NATIVE = { kassa: 'findwork' };          // modes with a native canvas (this slice: KA§§A)
+  // Modes with a native canvas. own = the classic route(s) the canvas replaces inside the app
+  // (a hosted link to one of them switches to the canvas); keys = the URL params it keeps.
+  var NATIVE = {
+    kassa:    { mod: 'SIGNOMY_FINDWORK', label: 'Find Work', own: ['/kassa'], keys: ['tab', 'post'] },
+    missions: { mod: 'SIGNOMY_MISSIONS', label: 'Mission Control', own: ['/missions'], keys: ['mission', 'slot', 'view'] },
+    command:  { mod: 'SIGNOMY_COMMAND', label: 'Hub', own: ['/command'], keys: ['mission', 'panel'] }
+  };
+  function nativeFor(path) {
+    var k = Object.keys(NATIVE).filter(function (id) { return NATIVE[id].own.indexOf(path) !== -1; })[0];
+    return k || null;
+  }
+  // Params a classic route carries into its native canvas (/missions?mission=X, /command?mission=X).
+  function nativeParams(id, route) {
+    var out = {}, u;
+    try { u = new URL(route, location.origin); } catch (e) { return out; }
+    NATIVE[id].keys.forEach(function (k) { var v = u.searchParams.get(k); if (v) out[k] = v; });
+    if (id === 'missions' && !out.mission && u.searchParams.get('id')) out.mission = u.searchParams.get('id');
+    return out;
+  }
   function fetchJson(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
   var registryReady = fetchJson('/api/pages').catch(function () { return fetchJson('/assets/pages.json'); })
     .then(function (d) {
@@ -121,11 +139,14 @@ window.SIGNOMY_APP = (function () {
   A.allowedRoute = allowedRoute;
 
   // ── State + URL ───────────────────────────────────────────────────────────
-  var S = { mode: null, route: null, tab: '', post: '' };
+  var S = { mode: null, route: null, tab: '', post: '', params: {} };
   function appUrl() {
     var q = new URLSearchParams();
     q.set('mode', S.mode);
-    if (NATIVE[S.mode]) { if (S.tab) q.set('tab', S.tab); if (S.post) q.set('post', S.post); }
+    if (NATIVE[S.mode] && !S.route) {
+      if (S.mode === 'kassa') { if (S.tab) q.set('tab', S.tab); if (S.post) q.set('post', S.post); }
+      else NATIVE[S.mode].keys.forEach(function (k) { if (S.params[k]) q.set(k, S.params[k]); });
+    }
     else if (S.route) q.set('route', S.route);
     return '/app?' + q.toString();
   }
@@ -137,7 +158,12 @@ window.SIGNOMY_APP = (function () {
   A.setNativeState = function (o) {     // the native canvas reports filter / selection
     if ('tab' in o) S.tab = o.tab || '';
     if ('post' in o) S.post = o.post || '';
-    pushUrl(true);
+    var keys = (NATIVE[S.mode] || {}).keys || [];
+    Object.keys(o).forEach(function (k) {
+      if (keys.indexOf(k) === -1 || k === 'tab' || k === 'post') return;
+      if (o[k] && SAFE_ID.test(String(o[k]))) S.params[k] = String(o[k]); else delete S.params[k];
+    });
+    pushUrl(!o.push);
   };
 
   function kassaTab(route) {
@@ -148,7 +174,10 @@ window.SIGNOMY_APP = (function () {
     var route = allowedRoute(q.get('route'));
     var mode = modeById(q.get('mode') || '');
     if (route && pathOf(route) === '/kassa') return { mode: 'kassa', tab: kassaTab(route), post: q.get('post') || '' };
+    var nid = route ? nativeFor(pathOf(route)) : null;
+    if (nid) return { mode: nid, params: nativeParams(nid, route) };
     if (route) { var rm = modeForRoute(route); return { mode: rm ? rm.id : (mode ? mode.id : 'home'), route: route }; }
+    if (mode && NATIVE[mode.id] && mode.id !== 'kassa') return { mode: mode.id, params: nativeParams(mode.id, location.href) };
     if (mode) return { mode: mode.id, tab: q.get('tab') || '', post: q.get('post') || '' };
     return { mode: 'kassa', tab: q.get('tab') || '', post: q.get('post') || '' };
   }
@@ -209,9 +238,11 @@ window.SIGNOMY_APP = (function () {
     var host = $('tabs'); clear(host);
     var tabs = [];
     if (NATIVE[mode.id]) {
-      tabs.push({ label: 'Find Work', on: !S.route, act: function () { go({ mode: mode.id, tab: S.tab }); } });
+      var nat = NATIVE[mode.id];
+      tabs.push({ label: nat.label, on: !S.route, act: function () { go({ mode: mode.id, tab: S.tab, params: S.params }); } });
       mode.views.forEach(function (v) {
         if (pathOf(v.href) === '/kassa') return;             // the six tabs are Find Work filters
+        if (nat.own.indexOf(pathOf(v.href)) !== -1) return;   // the native canvas is that view
         tabs.push({ label: v.label, on: S.route === v.href, act: function () { go({ mode: mode.id, route: v.href }); } });
       });
     } else {
@@ -323,6 +354,8 @@ window.SIGNOMY_APP = (function () {
     var path = u.pathname;
     // A hosted link back to the classic KA§§A board opens the native canvas instead.
     if (path === '/kassa') { go({ mode: 'kassa', tab: u.searchParams.get('tab') || '' }); return; }
+    var nid = nativeFor(path);
+    if (nid) { go({ mode: nid, params: nativeParams(nid, u.href) }); return; }
     var here = path + u.search;
     if (S.route && here !== S.route && allowedRoute(here)) {
       S.route = here;
@@ -373,12 +406,12 @@ window.SIGNOMY_APP = (function () {
         ctx.workentry = a.agreement_class + ' · ' + a.entry_mode + ' · ' + a.state;
         ctx.seed_doi = (rc.length && rc[rc.length - 1].seed_doi) || a.genesis_seed_doi || null;
       } else { ctx.workentry = null; ctx.seed_doi = null; }
-      if (!NATIVE[S.mode]) renderHostedInspector();
+      if (!(NATIVE[S.mode] && !S.route)) renderHostedInspector();
     });
   }
 
   function renderHostedInspector() {
-    if (NATIVE[S.mode]) return;
+    if (NATIVE[S.mode] && !S.route) return;
     var host = $('inspector'); clear(host);
     var m = modeById(S.mode) || {};
     var page = pageFor(pathOf(S.route)) || {};
@@ -457,26 +490,42 @@ window.SIGNOMY_APP = (function () {
   }
 
   // ── Navigation ────────────────────────────────────────────────────────────
+  function deactivateAll(keep) {
+    Object.keys(NATIVE).forEach(function (id) {
+      var mod = window[NATIVE[id].mod];
+      if (id !== keep && mod && mod.deactivate) mod.deactivate();
+    });
+  }
   function go(o, opts) {
     opts = opts || {};
     var mode = modeById(o.mode) || modeById('kassa');
     var route = o.route ? allowedRoute(o.route) : null;
     if (route && pathOf(route) === '/kassa') { o.tab = kassaTab(route); route = null; }
+    var nid = route ? nativeFor(pathOf(route)) : null;
+    if (nid && nid !== 'kassa') { mode = modeById(nid); o.params = nativeParams(nid, route); route = null; }
     S.mode = mode.id;
     document.body.classList.remove('side-open', 'insp-open');
     $('side-toggle').setAttribute('aria-expanded', 'false');
     markRail();
+    document.body.setAttribute('data-theme', mode.id === 'command' ? 'command' : 'default');
+    deactivateAll(NATIVE[mode.id] && !route ? mode.id : null);
     if (NATIVE[mode.id] && !route) {
+      var nat = NATIVE[mode.id];
       S.route = null; S.tab = o.tab || ''; S.post = o.post || '';
+      S.params = {};
+      Object.keys(o.params || {}).forEach(function (k) {
+        if (nat.keys.indexOf(k) !== -1 && SAFE_ID.test(String(o.params[k]))) S.params[k] = String(o.params[k]);
+      });
       $('hosted').classList.remove('on'); $('native').classList.add('on');
       frame.removeAttribute('src');
-      $('hud-mode').textContent = 'Find Work';
+      $('hud-mode').textContent = nat.label;
       renderTabs(mode);
       if (!opts.pop) pushUrl(!!opts.replace);
-      window.SIGNOMY_FINDWORK.mount({ sidebar: $('sidebar'), canvas: $('native'), inspector: $('inspector'), tab: S.tab, post: S.post });
+      var ctx = { sidebar: $('sidebar'), canvas: $('native'), inspector: $('inspector'), tab: S.tab, post: S.post, params: S.params };
+      if (mode.id === 'kassa') window.SIGNOMY_FINDWORK.mount(ctx);
+      else if (window[nat.mod]) window[nat.mod].mount(ctx);
       return;
     }
-    if (window.SIGNOMY_FINDWORK) window.SIGNOMY_FINDWORK.deactivate();
     S.route = route || mode.views[0].href;
     if (!allowedRoute(S.route)) S.route = mode.href;
     $('native').classList.remove('on'); $('hosted').classList.add('on');
