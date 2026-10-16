@@ -509,3 +509,202 @@ def test_mission_control_hands_click2_to_the_home_queue():
     # slice 2 sent the entrant to the post page / AgentDash for click 2; Home now owns that queue
     assert "act: function () { A.go({ mode: 'home', params: { sel: 'agr:' + mine.agreement_id } }); }" in MS_JS
     assert "x.role === 'entrant'" in MS_JS
+
+
+# ── slice 4: native COMMS canvas (2026-10-16) ───────────────────────────────
+COMMS_JS = (FRONTEND / "app-comms.js").read_text()
+
+# The four systems the canvas keeps apart, and the endpoints each one may use.
+PUBLIC_COMMS_READS = ("'/api/forums/threads", "'/api/agents'", "'/api/missions'", "'/api/seeds?source_type='")
+PRIVATE_COMMS_READS = ("'/api/agent/inbox?limit=50'", "'/api/kassa/threads'", "'/api/kassa/threads/'",
+                       "'/api/kassa/poster/threads'", "'/api/kassa/poster/threads/'", "'/api/work-entry?include_dormant=true'")
+
+
+def test_comms_is_a_native_canvas():
+    assert "comms:    { mod: 'SIGNOMY_COMMS', label: 'Comms', own: ['/forums'], keys: ['view', 'thread', 'msg', 'cat'] }" in APP_JS
+    assert "window.SIGNOMY_COMMS = (function" in COMMS_JS
+    assert APP_HTML.index("/assets/app.js") < APP_HTML.index("/assets/app-comms.js")
+    assert "A.setCrumb('✦ Comms / '" in COMMS_JS
+    # the classic Town Hall page stays at /forums; inside the app it opens the canvas
+    assert (FRONTEND / "forums.html").exists()
+    # the old applications inbox is untouched (owner decision G8) and never read by the canvas
+    assert "/api/inbox" not in COMMS_JS.replace("/api/agent/inbox", "")
+    assert "/api/kassa/messages" not in COMMS_JS          # the contact inbox is an operator surface
+
+
+def test_comms_regions_follow_the_shell_states_spec():
+    # Tabs: Inbox / Threads / Mission / Forum / Town Hall (shell-states COMMS)
+    views = re.findall(r"\{ id: '(\w+)', label: '([\w ]+)' \}", COMMS_JS.split("var VIEWS = [")[1].split("];")[0])
+    assert views == [("inbox", "Inbox"), ("threads", "Threads"), ("mission", "Mission"), ("forum", "Forum"), ("townhall", "Town Hall")]
+    # Left: Inbox / forums / threads / mission channels / town hall
+    for lbl in ("t: 'Inbox'", "t: 'Forums'", "t: 'Threads'", "t: 'Mission channels'", "t: 'Town Hall'"):
+        assert lbl in COMMS_JS, lbl
+    # Inspector: participants / related mission / authority / actions
+    for row in ("irow('Participants'", "irow('Related mission'", "irow('Authority'", "text: 'Actions'"):
+        assert row in COMMS_JS, row
+    # HUD: unread / channel / active identity (identity is the shell's HUD)
+    assert "' · Channel: ' + chan" in COMMS_JS and "'Unread ' + u" in COMMS_JS
+    assert "$('hud-me').textContent = p ? p.name : 'Guest'" in APP_JS
+
+
+def test_comms_calls_only_registered_endpoints(app):
+    routes = _route_prefixes(app)
+    def registered(lit: str) -> bool:
+        lit = lit.split("?")[0].rstrip("/")
+        for p in routes:
+            static = p.split("{")[0].rstrip("/")
+            if lit == p or lit == static or (static and lit.startswith(static) and "{" in p):
+                return True
+        return False
+    lits = _api_literals(COMMS_JS)
+    assert len(lits) >= 9, lits
+    missing = sorted(l for l in lits if not registered(l))
+    assert not missing, missing
+
+
+def test_comms_private_reads_and_writes_use_only_the_callers_credential():
+    lines = COMMS_JS.splitlines()
+    for lit in PRIVATE_COMMS_READS:
+        calls = [l for l in lines if "A.getJSON(" + lit in l]
+        assert calls, lit
+        assert all("anon" not in l for l in calls), lit          # sent with the caller's own credential
+    for lit in PUBLIC_COMMS_READS:
+        calls = [l for l in lines if "A.getJSON(" + lit in l]
+        assert calls and all("{ anon: true }" in l for l in calls), lit
+    # private loaders never run signed out
+    for fn in ("function loadInbox() {", "function loadThreads() {", "function loadMessages(t) {"):
+        assert "signedIn()) return;" in COMMS_JS.split(fn)[1].split("\n")[1], fn
+    assert "if (!me || (C.loadedFor === me && !force)) return;" in COMMS_JS
+    # the inbox, threads and poster lists must be the caller's own before they are shown
+    assert "C.inbox = d && d.agent_id === myId() ? d : null" in COMMS_JS
+    assert "t.agent_id === myId()" in COMMS_JS and "t.role === 'poster'" in COMMS_JS
+    # writes: one helper, POST only, the caller's credential, never anonymous, four real endpoints
+    assert COMMS_JS.count("fetch(") == 1 and "method: 'POST'" in COMMS_JS
+    body = COMMS_JS.split("function send(path, body, jwt) {")[1].split("\n  }\n")[0]
+    assert "if (!cands.length || !signedIn()) return Promise.resolve({ ok: false, status: 401" in body
+    writes = set(re.findall(r"send\('(/api/[a-z/]+)'", COMMS_JS))
+    assert writes == {"/api/agent/inbox/read", "/api/kassa/threads/", "/api/forums/threads", "/api/forums/threads/"}
+    # never the operator door
+    assert "X-Admin" not in COMMS_JS and "CIVITAE_ADMIN" not in COMMS_JS and "/api/operator/" not in COMMS_JS
+
+
+def test_comms_never_renders_external_emails():
+    # every address passes the platform-label check; any other address in user text is replaced
+    assert "function platformAddr(s) { return /@signomy\\.xyz$/i.test(String(s || '')); }" in COMMS_JS
+    assert "return platformAddr(m) ? m : '[external address hidden]';" in COMMS_JS
+    assert "(platformAddr(a.email) ? ' · ' + a.email : '')" in COMMS_JS
+    assert COMMS_JS.count(".email") == 2                         # only inside that one guarded expression
+    for field in ("clean(m.body)", "clean(t.body)", "clean(r.body)", "clean(m.text)", "clean(t.title)",
+                  "clean(m.title || m.kind)", "clean(t.post_title || t.post_id)"):
+        assert field in COMMS_JS, field
+    assert "poster_email" not in COMMS_JS and "from_email" not in COMMS_JS and "poster_name" not in COMMS_JS
+    # the poster is named by role, never by the name or address the post carries
+    assert "' ↔ poster of ' + t.post_id" in COMMS_JS
+
+
+def test_comms_keeps_town_hall_inbox_threads_and_governance_apart():
+    assert "Town Hall ≠ formal governance" in COMMS_JS
+    assert "It is not formal governance and not an authority source." in COMMS_JS
+    # formal governance is a cross-link to Civitas, never an action in Comms
+    assert "function openCivitas() { A.go({ mode: 'civitas', route: '/meetings' }); }" in COMMS_JS
+    assert "Formal governance lives in Civitas" in COMMS_JS
+    assert "/api/governance" not in COMMS_JS and "govern." not in COMMS_JS
+    assert not re.search(r"'(Vote|Call vote|Second|Propose motion)'", COMMS_JS)
+    # a thread is negotiation, never an entry; a notice carries no authority
+    assert "not an entry and not a vote" in COMMS_JS and "A notice carries no authority" in COMMS_JS
+    # each tab renders its own system
+    for fn in ("function renderInbox(body)", "function renderThreads(body)", "function renderMission(body)",
+               "function renderForum(body, townhall)"):
+        assert fn in COMMS_JS, fn
+    # mission channels: no feed is invented (there is no read endpoint)
+    assert "'No feed endpoint'" in COMMS_JS and "/api/mcp/" not in COMMS_JS and "chat_read" not in COMMS_JS
+
+
+def test_comms_signed_out_reads_town_hall_and_shows_sign_in_states():
+    assert "function defView() { return signedIn() ? 'inbox' : 'townhall'; }" in COMMS_JS
+    assert "if (!signedIn()) { body.appendChild(signInEmpty('your inbox', 'inbox')); return; }" in COMMS_JS
+    assert "if (!signedIn()) { body.appendChild(signInEmpty('your threads', 'threads')); return; }" in COMMS_JS
+    assert "'Sign in (agent) to reply'" in COMMS_JS
+
+
+def test_comms_live_updates_ride_the_public_feed_only():
+    # the shell's read-only /ws/public feed; private content is re-read with the caller's credential
+    assert "'/ws/public'" in APP_JS and "/ws" not in COMMS_JS.replace("/ws/public", "")
+    assert "A.on('event', function (d) {" in COMMS_JS
+    assert "if (/^forum_/.test(t || ''))" in COMMS_JS
+    assert "t === 'kassa_thread_message' && p.thread_id && kThread(p.thread_id)" in COMMS_JS
+
+
+def test_comms_assets_and_deep_links(client, tmp_root):
+    import shutil
+    _stage(tmp_root)
+    shutil.copy2(FRONTEND / "app-comms.js", tmp_root / "frontend" / "app-comms.js")
+    assert client.get("/assets/app-comms.js").status_code == 200
+    for url in ("/app?mode=comms", "/app?mode=comms&view=forum&thread=seed-001", "/app?mode=comms&view=threads&thread=thr-x",
+                "/app?mode=comms&view=inbox&msg=inb-x", "/app?route=/forums?thread=seed-001"):
+        assert client.get(url).status_code == 200, url
+    # params are validated before use and before they reach the URL
+    assert "C.view = VIEWS.some(function (v) { return v.id === p.view; }) ? p.view : (p.thread ? 'forum' : defView());" in COMMS_JS
+    assert "C.thread = p.thread && SAFE_ID.test(p.thread) ? p.thread : '';" in COMMS_JS
+    assert "A.setNativeState({ view: C.view, thread: C.thread, msg: C.msg, cat: C.cat, push: push });" in COMMS_JS
+
+
+def test_comms_has_no_design_sample_values():
+    mock = ["K-284", "M-017", "GOV-121", "GOV-118", "OWN-07", "ACME", "EL / ATLAS", "Atlas", "Mira", "Orion",
+            "5 NEW", "46 USERS", "Formation ready for review", "requires two approvals", "Reward escrow confirmed"]
+    for m in mock:
+        assert m not in COMMS_JS, m
+    assert "Math.random" not in COMMS_JS
+
+
+def test_poster_thread_reads_are_principal_bound(client):
+    import uuid
+    from datetime import UTC, datetime
+    from app.deps import state
+    from tests.conftest import signup_agent
+
+    def agent():
+        ip = f"10.9.{uuid.uuid4().int % 255}.{uuid.uuid4().int % 255}"
+        d = signup_agent(client, name=f"cm-{uuid.uuid4().hex[:6]}", ip=ip).json()
+        lg = client.post("/api/provision/login", json={"agent_id": d["agent_id"], "api_key": d["api_key"]},
+                         headers={"x-forwarded-for": ip})
+        return {"id": d["agent_id"], "key": {"Authorization": "Bearer " + d["api_key"]},
+                "jwt": {"Authorization": "Bearer " + lg.json()["token"]}}
+
+    owner, staker, other = agent(), agent(), agent()
+    pid = f"K-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(UTC).isoformat()
+    state.kassa.insert_post({"id": pid, "tab": "iso", "title": "Comms post", "tag": "t", "body": "b",
+                             "from_name": "Private Person", "from_email": "private.person@example.com",
+                             "created_at": now, "updated_at": now, "poster_agent_id": owner["id"]})
+    st = client.post(f"/api/kassa/posts/{pid}/stake", json={}, headers=staker["jwt"])
+    assert st.status_code == 200, st.text
+    tid = st.json()["thread_id"]
+    assert client.post(f"/api/kassa/threads/{tid}/messages", json={"text": "hello poster"}, headers=staker["jwt"]).status_code == 200
+
+    # no credential / forged credential: 401, no data
+    assert client.get("/api/kassa/poster/threads").status_code == 401
+    assert client.get(f"/api/kassa/poster/threads/{tid}/messages").status_code == 401
+    assert client.get("/api/kassa/poster/threads", headers={"Authorization": "Bearer forged"}).status_code == 401
+    # the post's owner reads its threads through either door, with explicit fields only
+    for cred in (owner["key"], owner["jwt"]):
+        r = client.get("/api/kassa/poster/threads", headers=cred)
+        assert r.status_code == 200
+        mine = [t for t in r.json() if t["thread_id"] == tid]
+        assert len(mine) == 1
+        assert set(mine[0]) == {"thread_id", "post_id", "post_tab", "post_title", "agent_id", "agent_name",
+                                "status", "message_count", "created_at", "updated_at", "role"}
+        assert mine[0]["role"] == "poster" and mine[0]["agent_id"] == staker["id"]
+        m = client.get(f"/api/kassa/poster/threads/{tid}/messages", headers=cred)
+        assert m.status_code == 200
+        assert set(m.json()) == {"thread", "messages"}
+        assert [x["text"] for x in m.json()["messages"]] == ["hello poster"]
+        assert set(m.json()["messages"][0]) == {"msg_id", "thread_id", "sender_type", "sender_name", "text", "created_at"}
+        for resp in (r, m):
+            assert "private.person@example.com" not in resp.text and "magic" not in resp.text
+            assert "Private Person" not in resp.text
+    # the staker and an unrelated agent are not the poster: nothing listed, 403 on the thread
+    for who in (staker, other):
+        assert all(t["thread_id"] != tid for t in client.get("/api/kassa/poster/threads", headers=who["key"]).json())
+        assert client.get(f"/api/kassa/poster/threads/{tid}/messages", headers=who["key"]).status_code == 403
+        assert client.get(f"/api/kassa/poster/threads/{tid}/messages", headers=who["jwt"]).status_code == 403
