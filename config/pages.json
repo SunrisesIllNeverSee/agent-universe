@@ -46,7 +46,7 @@
     ],
     "modes": [
       {
-        "id": "home", "label": "Home", "href": "/", "shellModes": ["orient"],
+        "id": "home", "glyph": "⌂", "label": "Home", "href": "/", "shellModes": ["orient"],
         "paths": ["/", "/kingdoms", "/portal", "/civitas", "/about", "/contact", "/grand-opening", "/black-card", "/early-believers", "/fee-credits", "/entry", "/faq", "/developers", "/privacy", "/blog", "/sitemap", "/mapsite", "/agents", "/agent", "/agent-profile", "/profile", "/concepts", "/vs", "/alternatives", "/metrics", "/tools"],
         "views": [
           { "label": "Home",              "href": "/" },
@@ -62,7 +62,7 @@
         ]
       },
       {
-        "id": "kassa", "label": "KA§§A", "href": "/kassa", "shellModes": ["find"],
+        "id": "kassa", "glyph": "§", "label": "KA§§A", "href": "/kassa", "shellModes": ["find"],
         "paths": ["/kassa", "/kassa-post", "/kassa-thread", "/products", "/hiring", "/services", "/iso-collaborators", "/bountyboard", "/helpwanted", "/openroles", "/marketplace"],
         "views": [
           { "label": "ISO Collaborators",   "href": "/kassa?tab=iso" },
@@ -76,7 +76,7 @@
         ]
       },
       {
-        "id": "missions", "label": "Missions", "href": "/missions", "shellModes": ["mc"],
+        "id": "missions", "glyph": "◆", "label": "Missions", "href": "/missions", "shellModes": ["mc"],
         "paths": ["/missions", "/mission", "/slots"],
         "views": [
           { "label": "Missions",       "href": "/missions" },
@@ -85,7 +85,7 @@
         ]
       },
       {
-        "id": "command", "label": "Command", "href": "/command", "shellModes": ["command", "deploy", "campaign"],
+        "id": "command", "glyph": "⌘", "label": "Command", "href": "/command", "shellModes": ["command", "deploy", "campaign"],
         "paths": ["/command", "/dashboard", "/agentdash", "/console", "/mission", "/deploy", "/campaign", "/admin", "/admin-payouts"],
         "views": [
           { "label": "Command",   "href": "/command" },
@@ -98,7 +98,7 @@
         ]
       },
       {
-        "id": "comms", "label": "Comms", "href": "/forums", "shellModes": ["comms"],
+        "id": "comms", "glyph": "✦", "label": "Comms", "href": "/forums", "shellModes": ["comms"],
         "paths": ["/forums"],
         "views": [
           { "label": "Forums (Town Hall)", "href": "/forums" },
@@ -106,7 +106,7 @@
         ]
       },
       {
-        "id": "civitas", "label": "Civitas", "href": "/senate", "shellModes": ["civitas", "ref"],
+        "id": "civitas", "glyph": "◇", "label": "Civitas", "href": "/senate", "shellModes": ["civitas", "ref"],
         "paths": ["/senate", "/governance", "/meetings", "/advisory", "/vault", "/academia", "/guides", "/moses"],
         "views": [
           { "label": "Senate",     "href": "/senate" },
@@ -120,7 +120,7 @@
         ]
       },
       {
-        "id": "rank", "label": "Rank", "href": "/sig-arena", "shellModes": [],
+        "id": "rank", "glyph": "Σ", "label": "Rank", "href": "/sig-arena", "shellModes": [],
         "paths": ["/sig-arena", "/leaderboard", "/wave-registry", "/refinery", "/switchboard"],
         "views": [
           { "label": "SigArena",      "href": "/sig-arena" },
@@ -129,7 +129,7 @@
         ]
       },
       {
-        "id": "economy", "label": "Economy", "href": "/economics", "shellModes": ["econ"],
+        "id": "economy", "glyph": "◈", "label": "Economy", "href": "/economics", "shellModes": ["econ"],
         "paths": ["/economics", "/economy", "/treasury", "/connect", "/earnings-matrix", "/earnings-journey", "/seeds"],
         "views": [
           { "label": "Economics",        "href": "/economics" },
@@ -141,7 +141,7 @@
         ]
       },
       {
-        "id": "world", "label": "World", "href": "/world", "shellModes": ["world"],
+        "id": "world", "glyph": "◎", "label": "World", "href": "/world", "shellModes": ["world"],
         "paths": ["/world", "/3d"],
         "views": [
           { "label": "World", "href": "/world" }
@@ -152,7 +152,8 @@
       { "label": "Refinery",    "href": "/refinery",    "note": "coming" },
       { "label": "Switchboard", "href": "/switchboard", "note": "coming" }
     ],
-    "shell": { "label": "Shell (preview)", "href": "/shell" }
+    "shell": { "label": "Shell (preview)", "href": "/shell" },
+    "app": { "label": "SIGNOMY app (new shell)", "href": "/app", "settingsGlyph": "⚙" }
   },
 
   "layers": [

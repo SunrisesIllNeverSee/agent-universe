@@ -156,6 +156,7 @@
     "modes": [
       {
         "id": "home",
+        "glyph": "⌂",
         "label": "Home",
         "href": "/",
         "shellModes": [
@@ -234,6 +235,7 @@
       },
       {
         "id": "kassa",
+        "glyph": "§",
         "label": "KA§§A",
         "href": "/kassa",
         "shellModes": [
@@ -289,6 +291,7 @@
       },
       {
         "id": "missions",
+        "glyph": "◆",
         "label": "Missions",
         "href": "/missions",
         "shellModes": [
@@ -316,6 +319,7 @@
       },
       {
         "id": "command",
+        "glyph": "⌘",
         "label": "Command",
         "href": "/command",
         "shellModes": [
@@ -367,6 +371,7 @@
       },
       {
         "id": "comms",
+        "glyph": "✦",
         "label": "Comms",
         "href": "/forums",
         "shellModes": [
@@ -388,6 +393,7 @@
       },
       {
         "id": "civitas",
+        "glyph": "◇",
         "label": "Civitas",
         "href": "/senate",
         "shellModes": [
@@ -441,6 +447,7 @@
       },
       {
         "id": "rank",
+        "glyph": "Σ",
         "label": "Rank",
         "href": "/sig-arena",
         "shellModes": [],
@@ -468,6 +475,7 @@
       },
       {
         "id": "economy",
+        "glyph": "◈",
         "label": "Economy",
         "href": "/economics",
         "shellModes": [
@@ -511,6 +519,7 @@
       },
       {
         "id": "world",
+        "glyph": "◎",
         "label": "World",
         "href": "/world",
         "shellModes": [
@@ -543,6 +552,11 @@
     "shell": {
       "label": "Shell (preview)",
       "href": "/shell"
+    },
+    "app": {
+      "label": "SIGNOMY app (new shell)",
+      "href": "/app",
+      "settingsGlyph": "⚙"
     }
   },
   "layers": [
