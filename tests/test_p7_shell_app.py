@@ -243,3 +243,123 @@ def test_no_nav_v2_cache_key_remains():
                     stale.append(str(p.relative_to(ROOT)))
     assert not stale, stale
     assert "/assets/_nav.js?v=3" in (FRONTEND / "missions.html").read_text()
+
+
+# ── slice 2: native Missions and Command canvases ───────────────────────────
+MS_JS = (FRONTEND / "app-missions.js").read_text()
+CMD_JS = (FRONTEND / "app-command.js").read_text()
+
+
+def test_missions_and_command_canvases_are_registered_native_modes():
+    for mod, mode in (("SIGNOMY_MISSIONS", "missions"), ("SIGNOMY_COMMAND", "command")):
+        assert f"mod: '{mod}'" in APP_JS, mod
+        assert f"window.{mod} = (function" in (MS_JS if mode == "missions" else CMD_JS)
+    for src in ("/assets/app-missions.js", "/assets/app-command.js"):
+        assert src in APP_HTML
+    # each canvas replaces its classic board inside the app; the classic pages stay at their URLs
+    assert "own: ['/missions']" in APP_JS and "own: ['/command']" in APP_JS
+    for page in ("missions.html", "mission.html", "slots.html", "command.html", "console.html",
+                 "deploy.html", "campaign.html", "dashboard.html", "agentdash.html"):
+        assert (FRONTEND / page).exists(), page
+
+
+def test_new_canvas_assets_resolve(client, tmp_root):
+    import shutil
+    _stage(tmp_root)
+    for name in ("app-missions.js", "app-command.js"):
+        shutil.copy2(FRONTEND / name, tmp_root / "frontend" / name)
+        assert client.get("/assets/" + name).status_code == 200, name
+    assert client.get("/app?mode=missions&mission=mission-abc").status_code == 200
+    assert client.get("/app?mode=command&panel=deploy").status_code == 200
+
+
+def test_new_canvases_call_only_registered_endpoints(app):
+    routes = _route_prefixes(app)
+    def registered(lit: str) -> bool:
+        lit = lit.split("?")[0].rstrip("/")
+        for p in routes:
+            static = p.split("{")[0].rstrip("/")
+            if lit == p or lit == static or (static and lit.startswith(static) and "{" in p):
+                return True
+        return False
+    lits = _api_literals(MS_JS) | _api_literals(CMD_JS)
+    assert len(lits) >= 10, lits
+    missing = sorted(l for l in lits if not registered(l))
+    assert not missing, missing
+    # the same reads the classic Missions page makes
+    missions_html = (FRONTEND / "missions.html").read_text()
+    for call in ("/api/missions", "/api/slots"):
+        assert call in missions_html and f"'{call}'" in MS_JS
+
+
+def test_new_canvases_never_write_and_use_the_phase4_flows():
+    for src in (MS_JS, CMD_JS):
+        assert "method:" not in src and "method :" not in src
+        assert "fetch(" not in src            # every read goes through A.getJSON
+    # fill / enter a slot = the Agreement path; PROGRESS = the P4 Mission Control panel
+    assert "window.CIVITAE_ENTRY.openEnter({ ref: 'slot:' + s.id" in MS_JS
+    assert "window.CIVITAE_ENTRY.mountMission(host, midOf(m))" in MS_JS
+    # ARM DEPLOY = the existing preflight + second confirmation in COMMAND
+    assert "window.CIVITAE_ENTRY.mountDeploy(host, { mode: 'command' })" in CMD_JS
+
+
+def test_published_is_never_shown_as_active():
+    assert "Published · not active until the entrant’s second confirmation" in MS_JS
+    assert "'Published · not active'" in MS_JS
+    assert "stateOf(m) === 'published'" in MS_JS
+
+
+def test_new_canvases_have_no_design_sample_values():
+    mock = ["M-017", "K-284", "GOV-121", "F-04", "SET-017", "S-90144", "ACME", "CAMPAIGN ALPHA", "Partner Formation",
+            "Wedge Formation", "1,300 CR", "2,450 CR", "61%", "4 / 6", "EL / ATLAS", "Atlas", "Mira", "Orion", "Kite",
+            "Nadir", "District 17", "62%", "5 LINKED", "2 APPROVALS", "5 NEW", "12 transitions"]
+    for src in (MS_JS, CMD_JS, APP_JS, APP_HTML):
+        for m in mock:
+            assert m not in src, m
+
+
+def test_operator_data_stays_behind_existing_auth():
+    for src in (MS_JS, CMD_JS, APP_JS):
+        assert "admin" not in src.lower().replace("admin only", "").replace("admin figures", "") \
+            .replace("admin key", "").replace("admin surface", "")
+        assert "X-Admin" not in src and "CIVITAE_ADMIN" not in src
+        assert "/api/operator/" not in src
+    assert "Operator sign-in required" in CMD_JS
+    # the registrar shows public directory fields, never the email the directory carries
+    assert ".email" not in CMD_JS
+
+
+def test_command_is_a_hub_of_distinct_systems():
+    menu = {m["id"]: m for m in _menu()["modes"]}
+    views = {v["href"] for v in menu["command"]["views"]}
+    assert {"/console", "/mission", "/deploy", "/campaign", "/dashboard", "/agentdash"} <= views
+    for href in ("'/console'", "'/mission'", "'/deploy'", "'/campaign'", "'/dashboard'", "'/agentdash'"):
+        assert href in CMD_JS, href
+    assert "Command ≠ Deploy ≠ Campaign" in CMD_JS
+    assert "AgentDash lives inside it" in CMD_JS         # Dashboard is the parent of AgentDash
+    # Mission Control is not COMMAND: missions mode has its own canvas and crumb
+    assert "A.setCrumb('◆ Missions / Mission Control')" in MS_JS
+    assert "A.setCrumb('⌘ Command / Hub')" in CMD_JS
+
+
+def test_refinery_switchboard_not_active_in_new_canvases():
+    for src in (MS_JS, CMD_JS):
+        assert "/refinery" not in src and "/switchboard" not in src
+
+
+def test_mission_deep_links():
+    # /app?mode=missions&mission=<id> and /missions?mission=<id> (hosted or ?route=) open the canvas
+    assert "keys: ['mission', 'slot', 'view']" in APP_JS
+    assert "function nativeFor(path)" in APP_JS and "function nativeParams(id, route)" in APP_JS
+    assert "if (nid) return { mode: nid, params: nativeParams(nid, route) };" in APP_JS      # ?route=
+    assert "if (nid) { go({ mode: nid, params: nativeParams(nid, u.href) }); return; }" in APP_JS  # hosted link
+    assert "out.mission = u.searchParams.get('id')" in APP_JS                               # /missions?id=
+    assert "if (p.mission && SAFE_ID.test(p.mission))" in MS_JS
+    # the params a canvas reports are id-checked before they reach the URL
+    assert "SAFE_ID.test(String(o[k]))" in APP_JS
+
+
+def test_find_work_links_an_accepted_entry_to_its_mission():
+    assert "m.post_id === p.id" in FW_JS
+    assert "A.go({ mode: 'missions', params: { mission: mid } })" in FW_JS
+    assert "'/api/missions'" in FW_JS
