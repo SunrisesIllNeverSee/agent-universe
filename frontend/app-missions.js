@@ -457,7 +457,7 @@ window.SIGNOMY_MISSIONS = (function () {
     body.appendChild(h('div', { 'class': 'empty' }, [h('div', { 'class': 't', text: 'Mission comms' }),
       h('p', {}, ['This mission’s channel is ', h('b', { text: m.channel || 'not recorded' }),
         '. A per-mission message feed has no read endpoint yet, so nothing is shown here. Messages and threads live in Comms; a message is never an entry. ',
-        h('button', { text: 'Open Comms', onclick: function () { A.go({ mode: 'comms' }); } })])]));
+        h('button', { text: 'Open Comms', onclick: function () { A.go({ mode: 'comms', params: { view: 'mission' } }); } })])]));
   }
   function renderHistory(body, m) {
     var evs = missionEvents(midOf(m));

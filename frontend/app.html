@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions and Command canvases.">
+<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions, Command and Comms canvases.">
 <title>SIGNOMY — Home</title>
 <link rel="icon" href="/assets/signomy-icon.svg" type="image/svg+xml">
 <style>
@@ -530,6 +530,57 @@ body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
   .stats.hm-stats5{grid-template-columns:1fr 1fr}
   .hm-qrow{flex-direction:column;align-items:stretch} .hm-qacts .btn2{flex:1;justify-content:center}
 }
+/* Comms (slice 4): list + conversation surface; Town Hall / Inbox / Threads kept distinct */
+.cm-sysline{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 14px}
+.cm-sys{font-size:8px;letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--dim2)}
+.cm-sys.g{color:var(--green);border-color:#2B3B30;background:#0F1712}
+.cm-sys.w{color:var(--warn);border-color:#4A3523}
+.cm-split{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:14px;align-items:start;flex:1 0 auto;min-height:0}
+.cm-list{display:flex;flex-direction:column;gap:7px;border:1px solid var(--board-line);background:var(--board);border-radius:18px;padding:12px;max-height:calc(100vh - 330px);min-height:220px;overflow-y:auto}
+.cm-grp{font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-dim);margin:6px 2px 2px}
+.cm-grp:first-child{margin-top:0}
+.cm-item{display:block;width:100%;text-align:left;border:1px solid var(--card-line);background:var(--card);border-radius:12px;padding:10px 11px 9px;min-width:0}
+.cm-item:hover{border-color:#3B4148}
+.cm-item.on{border-color:var(--gold);background:rgba(199,163,90,.10)}
+.cm-item .top{display:flex;justify-content:space-between;gap:8px;font-size:8px;letter-spacing:.08em;text-transform:uppercase;color:#6F767D}
+.cm-item .top .kind{color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-item .t{font-size:12px;font-weight:500;color:var(--txt);margin-top:4px;line-height:1.35;overflow-wrap:anywhere}
+.cm-item .s{font-size:9px;color:#747B82;margin-top:4px;overflow-wrap:anywhere}
+.cm-item.unread .t{color:var(--gold-txt)}
+.cm-surface{border:1px solid var(--board-line);background:var(--board);border-radius:18px;padding:16px 18px;min-width:0;min-height:220px}
+.cm-hint{font-size:11px;color:var(--dim2);padding:22px 4px;text-align:center}
+.cm-shead{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+.cm-shead .k{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);overflow-wrap:anywhere}
+.cm-shead .t{font-size:17px;font-weight:500;color:var(--txt);margin-top:5px;overflow-wrap:anywhere}
+.cm-shead .s{font-size:9.5px;color:#747B82;margin-top:4px;overflow-wrap:anywhere}
+.cm-conv{display:flex;flex-direction:column;gap:9px}
+.cm-bubble{max-width:86%;border:1px solid var(--cell-line);background:var(--cell);border-radius:12px;padding:9px 12px;font-size:11px;line-height:1.7;color:var(--txt2);white-space:pre-wrap;overflow-wrap:anywhere}
+.cm-bubble .who{font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:#6F767D;margin-bottom:3px;white-space:normal}
+.cm-bubble.me{align-self:flex-end;border-color:var(--gold-line);background:var(--gold-bg)}
+.cm-bubble.op{max-width:none;border-color:var(--amber-line);background:var(--amber-bg);color:var(--amber-txt)}
+.cm-bubble.sys{max-width:none;border-color:var(--id-line);background:var(--id-bg)}
+.cm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.cm-note{font-size:9.5px;line-height:1.6;color:var(--dim2)}
+.cm-msg{font-size:10px;color:var(--dim)}
+.cm-compose{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.cm-compose.topic{border:1px solid var(--gold-line);background:#15120B;border-radius:14px;padding:12px;margin:0 0 14px}
+.cm-compose textarea,.cm-compose input,.cm-compose select{width:100%;border:1px solid #2D3238;background:#0A0D10;border-radius:10px;padding:9px 12px;color:var(--txt);font:12px var(--sans)}
+.cm-compose textarea{resize:vertical;min-height:64px}
+.cm-row{display:grid;grid-template-columns:180px minmax(0,1fr);gap:8px;margin-bottom:8px}
+.cv-tabs .tchip.cm-xlink{color:#78A786;border-color:#334638;background:#101A14;cursor:pointer}
+.cv-tabs .tchip.cm-xlink:hover{border-color:#70A986}
+.cm-sys.gov{color:#78A786;border-color:#334638;background:#101A14;cursor:pointer} .cm-sys.gov:hover{border-color:#70A986}
+.cm-det{display:none;height:28px;margin-top:9px;font-size:9px}
+@media (max-width:1180px){ .cm-det{display:inline-flex} }
+.panel.cm-gov{background:var(--green-bg);border-color:var(--green-line)} .panel.cm-gov .k{color:var(--green)} .panel.cm-gov .t{color:var(--txt)} .panel.cm-gov p{color:#7E8F82}
+@media (max-width:1320px){ .cm-split{grid-template-columns:minmax(200px,260px) minmax(0,1fr)} }
+@media (max-width:760px){
+  .cm-split{grid-template-columns:minmax(0,1fr)}
+  .cm-list{max-height:none;min-height:0}
+  .cm-row{grid-template-columns:minmax(0,1fr)}
+  .cm-bubble{max-width:100%}
+  .cv-tabs .tchip.cm-xlink{display:inline-block;font-size:7.5px}
+}
 </style>
 </head>
 <body>
@@ -582,5 +633,6 @@ body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
 <script src="/assets/app-findwork.js"></script>
 <script src="/assets/app-missions.js"></script>
 <script src="/assets/app-command.js"></script>
+<script src="/assets/app-comms.js"></script>
 </body>
 </html>
