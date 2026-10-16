@@ -352,7 +352,7 @@ body[data-theme="command"] .rmode.on{background:rgba(95,149,208,.14);box-shadow:
 body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
 
 /* Missions: control graph + right column */
-.mc-wrap{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:16px;align-items:stretch;flex:1;min-height:420px}
+.mc-wrap{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:16px;align-items:stretch;flex:1 0 auto;min-height:420px}
 .mgraph{position:relative;border:1px solid var(--board-line);border-radius:18px;min-height:450px;overflow:hidden;
   background-color:#0B1014;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:28px 28px}
 .mgraph svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -433,7 +433,7 @@ body[data-theme="command"] .stat{background:#0C1822;border-color:#20374A}
 .mount-host .cve-panel{margin:0;max-width:none}
 
 /* Command hub */
-.hub-wrap{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:16px;align-items:start;flex:1}
+.hub-wrap{display:grid;grid-template-columns:minmax(0,1fr) 236px;gap:16px;align-items:start;flex:1 0 auto}
 .hub-grid{position:relative;border:1px solid #284761;border-radius:18px;padding:16px;min-height:420px;
   background-color:#07131D;background-image:linear-gradient(rgba(95,149,208,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(95,149,208,.06) 1px,transparent 1px);background-size:44px 44px}
 .hub-grid .gl{display:inline-block;border:1px solid #29475E;background:rgba(9,23,34,.9);border-radius:10px;padding:8px 12px;margin-bottom:14px}
