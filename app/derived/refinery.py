@@ -103,6 +103,8 @@ def _groups(snap: ev.EvidenceSnapshot, who: str) -> frozenset:
         return snap.agents[who]["_groups"]
     if who in snap.poster_groups:
         return frozenset({snap.poster_groups[who]})
+    if "@" in who:       # an email-shaped principal (BI closer or poster): compared by one-way token, never shown
+        return frozenset({ev.group_token("oc", who)})
     return frozenset()
 
 
@@ -111,9 +113,9 @@ def _shared(snap: ev.EvidenceSnapshot, a: str, b: str) -> bool:
     return bool(ga and gb and (ga & gb))
 
 
-def _clusters(snap: ev.EvidenceSnapshot, cps: set[str]) -> int:
-    """Distinct counterparties, merging identities that share an operator contact or origin
-    (a Sybil operator with several identities is one counterparty, not several)."""
+def _cluster_roots(snap: ev.EvidenceSnapshot, cps: set[str]) -> dict[str, str]:
+    """Merge counterparties that share an operator contact or origin (a Sybil operator with several
+    identities is ONE counterparty). Returns counterparty -> cluster root."""
     parent = {c: c for c in cps}
 
     def find(x: str) -> str:
@@ -129,7 +131,12 @@ def _clusters(snap: ev.EvidenceSnapshot, cps: set[str]) -> int:
                 parent[find(c)] = find(owner[t])
             else:
                 owner[t] = c
-    return len({find(c) for c in cps})
+    return {c: find(c) for c in cps}
+
+
+def _clusters(snap: ev.EvidenceSnapshot, cps: set[str]) -> int:
+    """Distinct counterparties after merging identities of one operator."""
+    return len(set(_cluster_roots(snap, cps).values()))
 
 
 def apply_rules(items: list[Item], snap: ev.EvidenceSnapshot) -> list[Item]:
@@ -140,14 +147,15 @@ def apply_rules(items: list[Item], snap: ev.EvidenceSnapshot) -> list[Item]:
     bucket_start: dict[str, datetime | None] = {}
     per_cp: dict[str, int] = {}
     counted: list[Item] = []
+    roots = _cluster_roots(snap, {i.counterparty for i in items})
     for it in sorted(items, key=lambda i: (i.at or "", i.ref)):
-        cp = it.counterparty
+        cp = roots[it.counterparty]        # R2/R3 are per counterparty CLUSTER, so extra identities add nothing
         t = ev.parse_ts(it.at)
         if it.operator_assigned:
             reason = "operator_assigned"
-        elif it.self_flag or cp == it.subject:
+        elif it.self_flag or it.counterparty == it.subject:
             reason = "self_acceptance"
-        elif _shared(snap, it.subject, cp):
+        elif _shared(snap, it.subject, it.counterparty):
             reason = "not_independent"
         elif not it.doi or it.doi not in snap.seeds_by_doi:
             reason = "unprovenanced"

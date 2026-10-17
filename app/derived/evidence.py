@@ -33,6 +33,9 @@ def _token(prefix: str, value: str) -> str:
     return prefix + ":" + hashlib.sha256(value.strip().lower().encode("utf-8")).hexdigest()[:20]
 
 
+group_token = _token   # public alias: refinery.py tokenises email-shaped counterparties the same way
+
+
 def _stat(path: Any) -> tuple[int, int] | None:
     try:
         s = os.stat(str(path))

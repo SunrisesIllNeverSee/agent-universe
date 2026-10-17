@@ -182,14 +182,25 @@ def test_sybil_counterparties_count_as_one(w):
     _agents(w, "alice")
     for n in ("s1", "s2", "s3", "s4", "s5"):
         w.agent(n, contact="one-operator@example.invalid", ip=f"192.0.2.{ord(n[-1])}")
-    w.agent("alice2", contact="alice2@example.invalid")
     # five different identities of ONE operator each accept an outcome
     for i, n in enumerate(("s1", "s2", "s3", "s4", "s5")):
         w.outcome("alice", n, days_ago=5 + i * 2)
     d = w.dim("alice", "work")
-    assert d["counts"]["accepted_outcomes"] == 5
     assert d["counts"]["distinct_counterparties"] == 1
-    assert d["evidence_level"] == "thin"              # not established: one counterparty, not three
+    assert d["counts"]["accepted_outcomes"] == 3          # the pair cap applies to the operator, not to each identity
+    assert w.profile("alice")["evidence_quality"]["excluded"]["repeat_pair_overflow"] == 2
+    assert d["evidence_level"] == "thin"                  # not established: one counterparty, not three
+
+
+def test_email_shaped_principals_are_compared_by_token_not_shown(w):
+    w.agent("alice", contact="alice-op@example.invalid")
+    w.agent("bob")
+    w.task_close("alice", "Alice-Op@example.invalid")      # a BI closer who is alice's own operator
+    w.task_close("alice", "bob")
+    p = w.profile("alice")
+    assert p["dimensions"]["work"]["counts"]["accepted_outcomes"] == 1
+    assert p["evidence_quality"]["excluded"]["not_independent"] == 1
+    assert "example.invalid" not in _dump(w.profile("alice", "operator"))
 
 
 def test_pair_cap_and_burst(w):
