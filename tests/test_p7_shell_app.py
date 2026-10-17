@@ -1081,3 +1081,45 @@ def test_ws_chat_send_to_a_mission_channel_is_team_bound(client, monkeypatch):
     out = ws_send(member, ok)
     assert not any(m.get("type") == "error" for m in out)
     assert any(m.text == ok and m.channel == chan for m in state.store.all())
+
+
+def test_mcp_chat_send_cannot_write_into_a_mission_channel(client):
+    """chat.send is unauthenticated (it names a sender, proves nothing), so it must not be a side door
+    around the team-bound rule: a mission channel refuses it, the operator route still writes."""
+    import uuid
+    from app.deps import state
+
+    owner, member, other = (_cm_agent(client) for _ in range(3))
+    mid, chan = _mission_with_team(client, owner, member)
+    secret = f"MCP-NOT-TEAM-{uuid.uuid4().hex}"
+    before = len(state.store.all())
+    for sender in (other["name"], owner["name"], f"anon-{uuid.uuid4().hex[:6]}"):
+        res = state.mcp_bridge.chat_send(sender, secret, channel=chan)
+        assert res["sent"] is False and res["private"] is True and secret not in str(res)
+    assert len(state.store.all()) == before
+    assert state.mcp_bridge.chat_send(other["name"], "public hello", channel="general")["text"] == "public hello"
+    # the operator MCP route (admin key at the edge) may write into the channel; an anonymous caller may not
+    admin = {"X-Admin-Key": state.admin_key}
+    assert client.post("/api/mcp/send", json={"sender": "operator", "message": "op note", "channel": chan}).status_code in (401, 403)
+    r = client.post("/api/mcp/send", json={"sender": "operator", "message": "op note", "channel": chan}, headers=admin)
+    assert r.status_code == 200 and r.json()["channel"] == chan
+    feed = client.get(f"/api/missions/{mid}/channel", headers=owner["key"]).json()
+    assert [x["text"] for x in feed["messages"]] == ["op note"] and secret not in str(feed)
+
+
+# ── Slice 6 (Part A): GET /api/messages/starred operator-only (OWNER STOP, skipped spec) ──
+import pytest as _pytest
+
+
+@_pytest.mark.skip(reason="OWNER STOP: tests/test_ophard_messages_stars.py::test_admin_star_and_unstar_work reads "
+                          "GET /api/messages/starred anonymously and may not be changed here. Unskip once the owner "
+                          "releases the STOP; the patch is `async def get_starred(request: Request)` + "
+                          "`_require_operator(request)` in app/routes/core.py.")
+def test_starred_read_is_operator_only(client):
+    from app.deps import state
+    assert client.get("/api/messages/starred").status_code in (401, 403)
+    owner = _cm_agent(client)
+    assert client.get("/api/messages/starred", headers=owner["key"]).status_code == 403
+    assert client.get("/api/messages/starred", headers=owner["jwt"]).status_code == 403
+    r = client.get("/api/messages/starred", headers={"X-Admin-Key": state.admin_key})
+    assert r.status_code == 200 and isinstance(r.json()["starred"], list)

@@ -635,6 +635,7 @@ async def mcp_send(payload: MCPSendRequest) -> dict:
         payload.message,
         channel=payload.channel,
         systems=payload.systems,
+        allow_private=True,   # POST /api/mcp/* is operator-only at the edge (admin key)
     )
     await state.emit("message_added", saved)
     await state.emit_audit_since(_ac)

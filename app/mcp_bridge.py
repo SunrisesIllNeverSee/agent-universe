@@ -98,12 +98,21 @@ class MCPBridge:
         *,
         channel: str = "general",
         systems: list[str] | None = None,
+        allow_private: bool = False,
     ) -> dict:
         with _tracer.start_as_current_span("mcp.chat_send") as span:
             span.set_attribute("mcp.tool", "chat_send")
             span.set_attribute("mcp.agent", sender)
             span.set_attribute("mcp.channel", channel)
             span.set_attribute("mcp.message_length", len(message))
+            from .mission_channels import is_private_channel
+            if not allow_private and is_private_channel(channel):
+                # chat.send names a sender but proves nothing: a mission channel takes posts from the
+                # mission's team only, with its own credential (POST /api/messages).
+                self.runtime.audit.log("mcp", "chat_send_refused", {"agent": sender, "channel": channel})
+                return {"sent": False, "channel": channel, "private": True,
+                        "note": "Mission channels take posts from the mission's team only: post with your own "
+                                "credential at POST /api/messages."}
             saved = self.runtime.create_message(
                 MessageCreate(
                     sender=sender,
