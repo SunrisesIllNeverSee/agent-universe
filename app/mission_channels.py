@@ -87,6 +87,45 @@ def participant_role(agent_id: str, mission: dict, *, slots: list[dict] | None =
     return None
 
 
+def missions_on_channel(channel: str | None) -> list[dict]:
+    """Every recorded mission whose talk lives on this channel name."""
+    ch = str(channel or "")
+    return [m for m in _missions() if ch in channels_of(m)]
+
+
+def agent_may_post(channel: str | None, agent_id: str, *, registry: list[dict] | None = None) -> bool:
+    """Slice 6 (owner-accepted 2026-10-17): may this registered agent write to this channel?
+
+    Public channels (general, command, ...) stay open to any registered agent. A private
+    (mission / bounty) channel takes writes from the mission's team only -- the same team that may
+    read it (owner, slot holder, entrant with an accepted/active/dormant/completed Agreement,
+    formation member). A private channel that no recorded mission owns takes no agent writes.
+    The operator is never routed here (admin key keeps its authority).
+    """
+    if not is_private_channel(channel):
+        return True
+    if not agent_id:
+        return False
+    owners = missions_on_channel(channel)
+    if not owners:
+        return False
+    try:
+        from app.deps import state
+        from app.routes.missions import _load_slots
+        slots = _load_slots()
+    except Exception:  # noqa: BLE001 - no projection = no standing: fail closed
+        return False
+    for mission in owners:
+        try:
+            ags = state.workentry.list_by_object("mission_id", mission.get("id") or mission.get("mission_id"))
+        except Exception:  # noqa: BLE001 - no Agreement projection = no entrant standing
+            ags = []
+        if participant_role(agent_id, mission, slots=slots, agreements=ags,
+                            registry=registry if registry is not None else state.runtime.registry):
+            return True
+    return False
+
+
 def channel_messages(store: Any, mission: dict, *, since_id: int = 0, limit: int = 100) -> list[dict]:
     chans = channels_of(mission)
     rows = [m for m in store.all() if m.channel in chans and m.id > since_id][-limit:]

@@ -996,3 +996,88 @@ def test_civitas_rest_acts_bind_the_actor_to_the_caller(client):
                        headers=b["key"]).status_code == 403
     # only the caller adjourns
     assert client.post(f"/api/governance/meeting/{mid}/adjourn", json={}, headers=b["key"]).status_code == 403
+
+
+# ── Slice 6 (Part A): team-bound mission-channel posts (owner-accepted 2026-10-17) ──
+def _mission_with_team(client, owner, member):
+    import uuid
+    m = client.post("/api/missions", json={"label": f"cm6 {uuid.uuid4().hex[:6]}", "objective": "o",
+                                           "agents": {member["name"]: "secondary"}}, headers=owner["key"])
+    assert m.status_code == 200, m.text
+    return m.json()["id"], m.json()["channel"]
+
+
+def test_post_message_to_a_mission_channel_is_team_bound(client, monkeypatch):
+    import uuid
+    from app.deps import state
+    from app.routes import missions
+
+    owner, member, slot_holder, other = (_cm_agent(client) for _ in range(4))
+    mid, chan = _mission_with_team(client, owner, member)
+    monkeypatch.setattr(missions, "_load_slots", lambda: [
+        {"mission_id": mid, "agent_id": slot_holder["id"], "status": "filled", "entry_mode": "open", "post_id": None, "agreement_id": None}])
+    admin = {"X-Admin-Key": state.admin_key}
+
+    def post(who, channel, text, sender=None, headers=None):
+        return client.post("/api/messages", json={"sender": sender or who["name"], "text": text, "channel": channel},
+                           headers=headers or who["key"])
+
+    # the team may post: owner, formation member, slot holder; the operator keeps its authority
+    for who in (owner, member, slot_holder):
+        r = post(who, chan, f"team {uuid.uuid4().hex[:6]}")
+        assert r.status_code == 200, (who["name"], r.text)
+        assert r.json()["role_context"] == "agent" and r.json()["channel"] == chan
+    assert post(None, chan, "operator note", sender="operator", headers=admin).status_code == 200
+
+    # everyone else is refused, on every channel name a mission's talk can live on, and nothing is stored
+    before = len(state.store.all())
+    secret = f"NOT-TEAM-{uuid.uuid4().hex}"
+    for channel in (chan, f"mission-{mid}", f"bounty-{mid}"):
+        r = post(other, channel, secret)
+        assert r.status_code == 403, (channel, r.text)
+        assert "team" in r.text.lower() and secret not in r.text
+    assert len(state.store.all()) == before
+    # a private channel no recorded mission owns takes no agent writes (the operator may seed it)
+    assert post(other, "mission-nope", secret).status_code == 403
+    assert post(owner, "mission-nope", secret).status_code == 403
+    assert post(None, "mission-nope", "operator seeds", sender="operator", headers=admin).status_code == 200
+    assert len(state.store.all()) == before + 1
+    # forging a team member's name is still refused by the existing sender binding
+    assert post(other, chan, secret, sender=owner["name"]).status_code == 403
+    assert client.post("/api/messages", json={"sender": other["name"], "text": secret, "channel": chan}).status_code in (401, 403)
+    assert all(secret != m.text for m in state.store.all())
+    # the secret never reached the team's feed, the public channel stays open to any registered agent
+    feed = client.get(f"/api/missions/{mid}/channel", headers=owner["key"]).json()
+    assert all(secret not in x["text"] for x in feed["messages"])
+    assert post(other, "general", "hello everyone").status_code == 200
+    assert post(other, "command", "hello command").status_code == 200
+
+
+def test_ws_chat_send_to_a_mission_channel_is_team_bound(client, monkeypatch):
+    import uuid
+    from app.deps import state
+    from app.routes import core
+
+    owner, member, other = (_cm_agent(client) for _ in range(3))
+    mid, chan = _mission_with_team(client, owner, member)
+    monkeypatch.setattr(core, "_ws_connect_times", {})
+
+    def ws_send(who, text):
+        with client.websocket_connect("/ws", headers=who["key"]) as ws:
+            ws.receive_json()
+            ws.send_json({"action": "chat_send", "payload": {"sender": who["name"], "text": text, "channel": chan}})
+            ws.send_json({"action": "ping"})
+            out = []
+            while True:
+                m = ws.receive_json()
+                out.append(m)
+                if m.get("type") == "pong":
+                    return out
+    secret = f"WS-NOT-TEAM-{uuid.uuid4().hex}"
+    out = ws_send(other, secret)
+    assert any(m.get("type") == "error" for m in out)
+    assert all(secret != m.text for m in state.store.all())
+    ok = f"ws team {uuid.uuid4().hex[:6]}"
+    out = ws_send(member, ok)
+    assert not any(m.get("type") == "error" for m in out)
+    assert any(m.text == ok and m.channel == chan for m in state.store.all())

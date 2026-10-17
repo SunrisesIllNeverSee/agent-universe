@@ -204,6 +204,11 @@ async def post_message(message: MessageCreate, request: Request) -> dict:
         own = {str(principal.get(k)) for k in ("agent_id", "name") if principal.get(k)}
         if message.sender not in own:
             raise HTTPException(403, "Agents may only post messages as themselves")
+        # Team-bound (slice 6, owner-accepted 2026-10-17): a mission / bounty channel takes writes
+        # from the mission's team only; public channels stay open to registered agents.
+        from app.mission_channels import agent_may_post
+        if not agent_may_post(message.channel, str(principal.get("agent_id") or ""), registry=state.runtime.registry):
+            raise HTTPException(403, "Mission channels take posts from the mission's team only")
         message = message.model_copy(update={"role_context": "agent"})
     runtime = state.runtime
     audit = state.audit
@@ -721,6 +726,11 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     await websocket.send_json({"type": "error", "payload": {"message": "Not authorized to post as this sender"}})
                     continue
                 if role == "agent":
+                    from app.mission_channels import agent_may_post
+                    _p = active_agent_from_bearer(websocket, runtime.registry, runtime.revoked_keys) or {}
+                    if not agent_may_post(msg.channel, str(_p.get("agent_id") or ""), registry=runtime.registry):
+                        await websocket.send_json({"type": "error", "payload": {"message": "Mission channels take posts from the mission's team only"}})
+                        continue
                     msg = msg.model_copy(update={"role_context": "agent"})
                 _ac = state.audit_cursor()
                 saved = runtime.create_message(msg)
