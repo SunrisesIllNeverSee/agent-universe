@@ -78,7 +78,8 @@ window.SIGNOMY_APP = (function () {
     command:  { mod: 'SIGNOMY_COMMAND', label: 'Hub', own: ['/command'], keys: ['mission', 'panel'] },
     comms:    { mod: 'SIGNOMY_COMMS', label: 'Comms', own: ['/forums'], keys: ['view', 'thread', 'msg', 'cat'] },
     civitas:  { mod: 'SIGNOMY_CIVITAS', label: 'Civitas', own: ['/meetings', '/governance'], keys: ['view', 'meeting', 'motion', 'doc'] },
-    economy:  { mod: 'SIGNOMY_ECONOMY', label: 'Economy', own: ['/economics', '/treasury'], keys: ['view', 'filter', 'txn'] }
+    economy:  { mod: 'SIGNOMY_ECONOMY', label: 'Economy', own: ['/economics', '/treasury'], keys: ['view', 'filter', 'txn'] },
+    rank:     { mod: 'SIGNOMY_RANK', label: 'Rank', own: ['/refinery', '/switchboard'], keys: ['view', 'dim', 'node', 'sug', 'for'] }
   };
   function nativeFor(path) {
     var k = Object.keys(NATIVE).filter(function (id) { return NATIVE[id].own.indexOf(path) !== -1; })[0];
@@ -98,6 +99,8 @@ window.SIGNOMY_APP = (function () {
     if (id === 'missions' && !out.mission && u.searchParams.get('id')) out.mission = u.searchParams.get('id');
     // the classic Treasury page is the native Treasury view; the classic pricing page is the Fees view
     if (id === 'economy' && !out.view) { if (u.pathname === '/treasury') out.view = 'treasury'; else if (u.pathname === '/economics') out.view = 'fees'; }
+    // the classic Refinery and Switchboard pages are the native Refinery and Switchboard views
+    if (id === 'rank' && !out.view) { if (u.pathname === '/refinery') out.view = 'refinery'; else if (u.pathname === '/switchboard') out.view = 'switchboard'; }
     return out;
   }
   function fetchJson(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
@@ -111,6 +114,38 @@ window.SIGNOMY_APP = (function () {
       if (d.tileZero) walk(d.tileZero.pages);
       (d.layers || []).forEach(function (l) { walk(l.pages); });
     });
+  // Phase 6 derived state (Refinery / Switchboard): read once, anonymously, so the sidebars say what is true
+  // ('live' | 'paused' | 'unavailable' | 'reading'). A deployment without the routes keeps the gated 'coming' tiles.
+  var DERIVED = { refinery: 'reading', switchboard: 'reading' }, derivedWaiters = [];
+  function derivedDone() { derivedWaiters.forEach(function (fn) { try { fn(DERIVED); } catch (e) {} }); }
+  function loadDerived() {
+    var left = 2;
+    function one(key, path, ok) {
+      fetch(path).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) {
+        DERIVED[key] = !d ? 'unavailable' : ok(d); if (--left === 0) derivedDone();
+      });
+    }
+    one('refinery', '/api/refinery/summary', function (d) { return d.dimensions ? 'live' : 'unavailable'; });
+    one('switchboard', '/api/switchboard/summary', function (d) { return d.state === 'paused' ? 'paused' : (d.state === 'live' ? 'live' : 'unavailable'); });
+  }
+  A.derived = function () { return DERIVED; };
+  A.onDerived = function (fn) { derivedWaiters.push(fn); if (DERIVED.refinery !== 'reading' && DERIVED.switchboard !== 'reading') fn(DERIVED); };
+  // Refinery / Switchboard entries: the real native views when the routes answer, the gated tiles when they do not.
+  A.derivedTiles = function (gatedLabel) {
+    var live = DERIVED.refinery === 'live' || DERIVED.switchboard === 'live' || DERIVED.switchboard === 'paused';
+    var list = h('div', { 'class': 'navlist', 'data-testid': 'derived-tiles' });
+    (MENU.coming || []).forEach(function (c) {
+      var key = c.label === 'Refinery' ? 'refinery' : 'switchboard';
+      if (DERIVED[key] === 'live' || DERIVED[key] === 'paused') {
+        list.appendChild(h('button', { 'class': 'navitem', title: 'Open the ' + c.label + ' view in Rank', onclick: function () { go({ mode: 'rank', params: { view: key } }); } },
+          [h('span', { text: c.label }), h('span', { 'class': 'st', text: DERIVED[key] })]));
+      } else {
+        list.appendChild(h('div', { 'class': 'navitem', 'aria-disabled': 'true', title: 'Gated: activation paused (Phase 6).' },
+          [h('span', { text: c.label }), h('span', { 'class': 'st', text: 'coming' })]));
+      }
+    });
+    return { live: live, list: list };
+  };
   A.modes = function () { return MODES; };
   A.menu = function () { return MENU; };
   function modeById(id) { return MODES.filter(function (m) { return m.id === id; })[0] || null; }
@@ -467,20 +502,16 @@ window.SIGNOMY_APP = (function () {
     host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: 'Views' }), list]));
     host.appendChild(A.identityBlock());
     if (m.id === 'rank' || m.id === 'economy') {
-      var coming = h('div', { 'class': 'navlist' });
-      (MENU.coming || []).forEach(function (c) {
-        coming.appendChild(h('div', { 'class': 'navitem', 'aria-disabled': 'true', title: 'Gated: activation paused (Phase 6).' },
-          [h('span', { text: c.label }), h('span', { 'class': 'st', text: 'coming' })]));
-      });
-      host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: 'Gated · not active' }), coming,
-        h('p', { 'class': 'side-note', style: 'margin-top:8px', text: 'Refinery and Switchboard are part of the core loop; only their activation is paused.' })]));
+      var dt = A.derivedTiles();
+      host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: dt.live ? 'Refinery · Switchboard' : 'Gated · not active' }), dt.list,
+        h('p', { 'class': 'side-note', style: 'margin-top:8px', text: dt.live ? 'Derived and read-only: the evidence and routing views of the Rank canvas.' : 'Refinery and Switchboard are part of the core loop; only their activation is paused.' })]));
     }
   }
   function renderHostedChrome(m) {
     A.setCrumb(m.glyph + ' ' + m.label + ' / ' + (((m.views || []).filter(function (v) { return v.href === S.route; })[0] || {}).label || pathOf(S.route)));
     renderTabs(m);
     hostedSidebar(m);
-    A.setChips([{ text: 'Hosted page · unchanged' }, { text: 'Native canvas: later slice', cls: 'opt' }]);
+    A.setChips([{ text: 'Hosted page · unchanged' }, NATIVE[m.id] ? { text: 'Native canvas: ' + NATIVE[m.id].label + ' tab', cls: 'opt' } : { text: 'Native canvas: later slice', cls: 'opt' }]);
     $('hud-mode').textContent = m.label;
     A.setHudFilter('');
     document.title = 'SIGNOMY — ' + m.label;
@@ -580,6 +611,8 @@ window.SIGNOMY_APP = (function () {
     n.textContent = registryFailed ? 'The page registry could not be loaded. Open the classic site at /.'
                                    : 'The app failed to start. Open the classic site at /.';
   });
+  loadDerived();
+  A.onDerived(function () { var m = modeById(S.mode); if (m && S.route && (m.id === 'rank' || m.id === 'economy')) hostedSidebar(m); });
   hudState(); setInterval(hudState, 30000);
   liveFeed();
   return A;

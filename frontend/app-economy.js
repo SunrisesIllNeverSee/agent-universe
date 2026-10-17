@@ -179,12 +179,17 @@ window.SIGNOMY_ECONOMY = (function () {
       pt.appendChild(h('div', { 'class': 's', text: 'Fees ' + money(t.fees_collected) + ' · bounties ' + money(t.bounties_paid) }));
     }
     host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: 'Platform treasury' }), pt]));
-    var coming = h('div', { 'class': 'navlist' });
+    var coming = h('div', { 'class': 'navlist' }), dv = A.derived(), rankLive = dv.refinery === 'live' || dv.switchboard === 'live' || dv.switchboard === 'paused';
     ((A.menu() && A.menu().coming) || []).forEach(function (c) {
-      coming.appendChild(h('div', { 'class': 'navitem', 'aria-disabled': 'true', title: 'Gated: activation paused (Phase 6).' }, [h('span', { text: c.label }), h('span', { 'class': 'st', text: 'coming' })]));
+      var key = c.label === 'Refinery' ? 'refinery' : 'switchboard';
+      if (dv[key] === 'live' || dv[key] === 'paused') {      // the real views exist: open them in Rank (derived, read-only)
+        coming.appendChild(h('button', { 'class': 'navitem', title: 'Open the ' + c.label + ' view in Rank', onclick: function () { A.go({ mode: 'rank', params: { view: key } }); } }, [h('span', { text: c.label }), h('span', { 'class': 'st', text: dv[key] })]));
+      } else {
+        coming.appendChild(h('div', { 'class': 'navitem', 'aria-disabled': 'true', title: 'Gated: activation paused (Phase 6).' }, [h('span', { text: c.label }), h('span', { 'class': 'st', text: 'coming' })]));
+      }
     });
-    host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: 'Gated · not active' }), coming,
-      h('p', { 'class': 'side-note', style: 'margin-top:8px', text: 'Refinery and Switchboard are part of the core loop; only their activation is paused.' })]));
+    host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: rankLive ? 'Rank · derived, read-only' : 'Gated · not active' }), coming,
+      h('p', { 'class': 'side-note', style: 'margin-top:8px', text: rankLive ? 'Refinery and Switchboard are part of the core loop. Their evidence and routing views are read-only; nothing here moves money.' : 'Refinery and Switchboard are part of the core loop; only their activation is paused.' })]));
     host.appendChild(A.identityBlock());
   }
 
@@ -566,6 +571,8 @@ window.SIGNOMY_ECONOMY = (function () {
     var t = (d && d.type) || '', p = (d && d.payload) || {};
     if (t === 'audit_event' && (p.component === 'economy' || p.component === 'connect' || p.component === 'escrow')) { loadTreasury(); loadMine(); }
   });
+
+  A.onDerived(function () { if (E.ctx && E.ctx.active) renderSidebar(); });
 
   return {
     deactivate: function () { if (E.ctx) E.ctx.active = false; },

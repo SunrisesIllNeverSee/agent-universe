@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions, Command, Comms, Civitas and Economy canvases.">
+<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions, Command, Comms, Civitas, Economy and Rank canvases.">
 <title>SIGNOMY — Home</title>
 <link rel="icon" href="/assets/signomy-icon.svg" type="image/svg+xml">
 <style>
@@ -725,6 +725,74 @@ body[data-theme="civitas"] .ins-title{font-size:17px}
 .acts.ec-acts{margin-top:8px}
 @media (max-width:1320px){ .ec-strip{gap:8px} }
 @media (max-width:980px){ .ec-two,.ec-strip{grid-template-columns:minmax(0,1fr)} }
+
+/* ── Rank (slice 7): Refinery six dimensions, Switchboard suggestions, the derived read-only loop ──
+   Purple dashed = a derived projection (the design's EXT language, #A78BFA); solid green = an original element. */
+:root{--drv:#A78BFA;--drv-bg:#16102A;--drv-line:#4B3E7A;--drv-txt:#D4C8FF}
+.tchip.rk-drv{color:var(--drv-txt);background:var(--drv-bg);border:1px dashed var(--drv-line)}
+.rk-band{display:grid;grid-template-columns:minmax(0,1fr) 78px minmax(0,1.25fr) 66px minmax(0,1.25fr) 86px minmax(0,1fr);gap:0;align-items:center;margin:4px 0 2px}
+.rk-node{border:1px solid var(--green-line);background:var(--green-bg);border-radius:14px;padding:12px 12px 11px;min-width:0;min-height:112px;display:flex;flex-direction:column}
+.rk-node .k{font-size:7.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--green)}
+.rk-node .t{font-size:14px;font-weight:500;color:var(--txt);margin:6px 0 3px;overflow-wrap:anywhere}
+.rk-node .s{font-size:9px;line-height:1.55;color:#7E8F82}
+.rk-node .p{margin-top:auto;padding-top:8px;font-size:8.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--drv-txt)}
+.rk-node.drv{border:1.5px dashed var(--drv);background:var(--drv-bg)} .rk-node.drv .k{color:var(--drv)} .rk-node.drv .s{color:#9A91BD}
+.rk-edge{display:flex;flex-direction:column;align-items:center;gap:2px;padding:0 3px;text-align:center;min-width:0}
+.rk-edge span{font-size:8px;line-height:1.4;color:var(--drv-txt);overflow-wrap:anywhere}
+.rk-edge i{font-style:normal;font-size:16px;line-height:1;color:var(--drv)}
+.rk-edge.amber span,.rk-edge.amber i{color:#E0A868}
+.rk-pill{display:inline-block;padding:2px 8px;border-radius:5px;font-size:8px;letter-spacing:.12em;text-transform:uppercase;border:1px dashed var(--drv-line);color:var(--drv-txt)}
+.rk-pill.live{color:var(--green);border-color:#2B3B30;background:#0F1712;border-style:solid}
+.rk-pill.paused{color:#E0A868;border:1px dashed #B4690E;background:repeating-linear-gradient(45deg,#1d1710 0 4px,rgba(208,146,79,.22) 4px 7px)}
+.rk-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rk-cell{border:1px dashed var(--drv-line);background:#110D1F;border-radius:12px;padding:12px 13px;text-align:left;min-width:0;display:flex;flex-direction:column;gap:7px}
+.rk-cell:hover{border-color:var(--drv)}
+.rk-cell .k{font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt);font-weight:600}
+.rk-cell .w{font-size:9px;line-height:1.6;color:#7C7499}
+.rk-cell .rk-ct{font-size:10px;line-height:1.55;color:var(--txt2)}
+.rk-hist.na{font-size:11px;color:var(--dim)}
+.rk-bar{display:flex;height:7px;border-radius:9px;background:#1B1F24;overflow:hidden}
+.rk-bar i{display:block;height:100%} .rk-bar i.e{background:var(--green)} .rk-bar i.t{background:#D0B16F} .rk-bar i.n{background:#2C3138}
+.rk-hl{display:flex;justify-content:space-between;gap:6px;font-size:8.5px;color:var(--dim2);margin-top:6px;flex-wrap:wrap}
+.rk-lv{display:inline-block;padding:2px 8px;border-radius:999px;font-size:9px;letter-spacing:.06em;border:1px solid var(--line2);color:var(--dim)}
+.rk-lv.established{color:var(--green);border-color:var(--green-line);background:var(--green-bg)}
+.rk-lv.thin{color:#D0B16F;border-color:var(--gold-line);background:var(--gold-bg)}
+.rk-lv.none{color:var(--dim2);border-style:dashed}
+.rk-lv.na{color:var(--dim3);border-style:dotted}
+.rk-rules{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.rk-rule{border:1px dashed var(--drv-line);background:#110D1F;border-radius:11px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.rk-rule b{font-weight:500;font-size:10.5px;color:var(--txt)} .rk-rule span{font-size:8.5px;color:#7C7499}
+.rk-side-s{border:1px dashed var(--drv-line);background:var(--drv-bg);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:7px}
+.rk-side-s .rw{display:flex;justify-content:space-between;gap:10px;font-size:10px} .rk-side-s .rw b{font-weight:400;color:#8C83AE} .rk-side-s .rw span{color:var(--txt);text-align:right}
+.rk-what{font-size:10.5px;line-height:1.7;color:var(--dim);margin:0 0 6px}
+.rk-segrow{margin:-4px 0 14px;max-width:100%}
+.rk-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.rk-seg::-webkit-scrollbar{display:none}
+.rk-tg{display:inline-flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.04em;color:var(--txt2);cursor:pointer;margin:2px 0 0}
+.rk-tg input{accent-color:var(--gold)}
+.rk-ord{color:var(--dim3);width:46px;font-variant-numeric:tabular-nums}
+.rk-pg{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:10px;color:var(--dim2)}
+.rk-thr{margin-top:12px}
+.rk-posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:7px;margin-top:4px}
+.rk-posts .hm-li{margin:0}
+.rk-sug .rk-why{font-size:10px;line-height:1.65;color:#7C9AB4;margin:12px 0 10px;overflow-wrap:anywhere}
+.rk-ok{color:var(--green);letter-spacing:.04em}
+.rk-formula{font-family:var(--mono);font-size:10.5px;line-height:1.7;color:var(--txt2);margin:2px 0 10px;overflow-wrap:anywhere}
+.rk-ul{list-style:none;display:flex;flex-direction:column;gap:7px}
+.rk-ul li{font-size:10.5px;line-height:1.7;color:var(--txt2);padding-left:13px;position:relative} .rk-ul li::before{content:"·";position:absolute;left:3px;color:var(--drv)}
+#inspector > .lbl.rk-grp{display:block;margin:22px 0 0;color:var(--drv)} #inspector > .ins-sub + .lbl.rk-grp{margin-top:0}
+.rk-fr{font-size:9px;color:var(--dim2)}
+.rk-inputs{margin:8px 0 0;border:1px dashed var(--drv-line);border-radius:10px;padding:7px 10px;background:#110D1F}
+.rk-inputs summary{cursor:pointer;font-size:9.5px;letter-spacing:.06em;color:var(--drv-txt)}
+.rk-inputs ul{list-style:none;margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:160px;overflow-y:auto}
+.rk-inputs li{font-family:var(--mono);font-size:9px;color:var(--txt2);overflow-wrap:anywhere}
+.rk-inputs p{font-size:9.5px;color:var(--dim2);margin-top:6px}
+.rk-checks{list-style:none;display:flex;flex-direction:column;gap:5px;margin:8px 0 0;font-size:10px;line-height:1.55}
+.rk-checks li{color:var(--txt2)} .rk-checks li.y b{color:#89AE94;font-weight:500} .rk-checks li.n b{color:#D9827D;font-weight:500}
+.rk-rule-box{background:#130F22;border-color:var(--drv-line)} .rk-rule-box .k{color:var(--drv)} .rk-rule-box p{color:#B3A9D9}
+@media (max-width:1320px){ .rk-band{grid-template-columns:minmax(0,1fr);gap:4px} .rk-edge{flex-direction:row;justify-content:center;padding:4px 0} .rk-edge i{transform:rotate(90deg)} .rk-node{min-height:0} }
+@media (max-width:980px){ .rk-cells{grid-template-columns:repeat(2,minmax(0,1fr))} .rk-rules{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:560px){ .rk-cells{grid-template-columns:minmax(0,1fr)} .tbl{font-size:10px} .tbl td,.tbl th{padding:8px 6px} }
 </style>
 </head>
 <body>
@@ -780,5 +848,6 @@ body[data-theme="civitas"] .ins-title{font-size:17px}
 <script src="/assets/app-comms.js"></script>
 <script src="/assets/app-civitas.js"></script>
 <script src="/assets/app-economy.js"></script>
+<script src="/assets/app-rank.js"></script>
 </body>
 </html>
