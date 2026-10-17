@@ -184,8 +184,11 @@ def _build_relations(snap: EvidenceSnapshot, cfg: dict, nodes: dict[str, dict],
         if sn is None and tn is None:
             dropped["no_node_endpoint"] += 1
             return
-        if sn is None:                                  # keep the Node on the source side
-            sn, sref, tn, tref = tn, tref, None, sref
+        if sn is None:
+            if directed:                                # direction would flip: no relation without a source Node
+                dropped["directed_without_source_node"] += 1
+                return
+            sn, sref, tn, tref = tn, tref, None, sref   # undirected: keep the Node on the source side
         if sn == tn:
             return
         if not directed and tn is not None and tn < sn:
