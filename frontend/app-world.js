@@ -1269,12 +1269,13 @@ window.SIGNOMY_WORLD = (function () {
     var shown = order.slice(0, 9), svg = el('svg', { viewBox: '0 0 ' + sw + ' ' + sh, role: 'img', 'aria-label': 'Relations of this Node: ' + order.length + ' connected' });
     var COLR = { worked_with: '#6FA580', staffed: '#D0B16F', referred: '#78AADC', built_on: '#A78BFA', entered: '#C9C1E6' };
     shown.forEach(function (k, i) {
-      var a = -Math.PI / 2 + (i / shown.length) * Math.PI * 2, x = cx + Math.cos(a) * 104, y = cy + Math.sin(a) * 52;
+      var a = Math.PI + (i / shown.length) * Math.PI * 2, x = cx + Math.cos(a) * 96, y = cy + Math.sin(a) * 48;
       var tys = Object.keys(rels[k].types), col = COLR[tys[0]] || '#C9C1E6';
       el('line', { x1: cx, y1: cy, x2: x, y2: y, stroke: col, 'stroke-width': 1 + Math.min(3, rels[k].n) * 0.5, 'stroke-opacity': 0.75, 'stroke-dasharray': tys[0] === 'built_on' ? '3 3' : null }, svg);
       el('circle', { cx: x, cy: y, r: rels[k].id ? 6 : 4, fill: rels[k].id ? '#1b1630' : 'none', stroke: col, 'stroke-width': 1.3, 'stroke-dasharray': rels[k].id ? null : '2 2' }, svg);
       var nm = rels[k].id ? nodeName(rels[k].id) : 'outside party';
-      stext(svg, { x: x, y: y + (y > cy ? 15 : -10), 'text-anchor': 'middle', style: 'stroke:none' }, short(nm, 16));
+      var side = x < sw * 0.3 ? 'start' : x > sw * 0.7 ? 'end' : 'middle';
+      stext(svg, { x: side === 'start' ? x - 8 : side === 'end' ? x + 8 : x, y: Math.abs(y - cy) < 8 ? y + 15 : y + (y > cy ? 15 : -10), 'text-anchor': side, style: 'stroke:none' }, short(nm, 18));
     });
     el('circle', { cx: cx, cy: cy, r: 9, fill: '#4c3f74', stroke: '#E9E0FB', 'stroke-width': 1.5 }, svg);
     if (order.length > shown.length) stext(svg, { x: sw - 6, y: sh - 6, 'text-anchor': 'end', style: 'stroke:none;fill:#8C83AE' }, '+' + (order.length - shown.length) + ' more');
