@@ -1123,3 +1123,160 @@ def test_starred_read_is_operator_only(client):
     assert client.get("/api/messages/starred", headers=owner["jwt"]).status_code == 403
     r = client.get("/api/messages/starred", headers={"X-Admin-Key": state.admin_key})
     assert r.status_code == 200 and isinstance(r.json()["starred"], list)
+
+
+# ── Slice 6 (Part B): the native ECONOMY canvas ─────────────────────────────
+ECO_JS = (FRONTEND / "app-economy.js").read_text()
+ECO_PUBLIC = ("/api/treasury", "/api/economy/tiers", "/api/agents/")
+ECO_PRIVATE = ("/api/economy/me", "/api/fee-credits/balance/", "/api/economy/wallets")
+
+
+def test_economy_is_a_native_canvas():
+    assert ("economy:  { mod: 'SIGNOMY_ECONOMY', label: 'Economy', own: ['/economics', '/treasury'], "
+            "keys: ['view', 'filter', 'txn'] }") in APP_JS
+    assert "window.SIGNOMY_ECONOMY = (function" in ECO_JS
+    assert APP_HTML.index("/assets/app.js") < APP_HTML.index("/assets/app-economy.js")
+    assert "A.setCrumb('◈ Economy / '" in ECO_JS
+    # the classic pages stay at their own URLs; inside the app they open the canvas (Treasury / Fees views)
+    assert (FRONTEND / "treasury.html").exists() and (FRONTEND / "economics.html").exists()
+    assert "if (u.pathname === '/treasury') out.view = 'treasury'; else if (u.pathname === '/economics') out.view = 'fees';" in APP_JS
+    # Payments, Earnings Matrix, Earnings Journey and Seeds stay hosted tabs of the mode
+    assert [v["href"] for v in next(m for m in _menu()["modes"] if m["id"] == "economy")["views"]] == [
+        "/economics", "/treasury", "/connect", "/earnings-matrix", "/earnings-journey", "/seeds"]
+    # no theme override: money uses the app's default (gold) language, like Home / Missions / Comms
+    assert "mode.id === 'command' || mode.id === 'civitas' ? mode.id : 'default'" in APP_JS
+    assert "Economy" in (FRONTEND / "skill.md").read_text() and "/app?mode=economy&view=<view>&filter=<filter>" in (FRONTEND / "skill.md").read_text()
+
+
+def test_economy_regions_follow_the_shell_states_economy_spec():
+    left = re.findall(r"\{ id: '(\w+)', label: '([\w ]+)' \}", ECO_JS.split("var VIEWS = [")[1].split("];")[0])
+    assert left == [("overview", "Overview"), ("balance", "My balance"), ("ledger", "Ledger"), ("fees", "Fees"),
+                    ("treasury", "Treasury"), ("cashout", "Cashout")]
+    tabs = re.findall(r"id: '(\w+)', label: '(\w+)', view: '(\w+)', filter: '(\w*)'", ECO_JS.split("var TABS = [")[1].split("];")[0])
+    assert [(i, l) for i, l, _, _ in tabs] == [("overview", "Overview"), ("treasury", "Treasury"), ("rewards", "Rewards"),
+                                               ("transactions", "Transactions"), ("tiers", "Tiers"), ("history", "History")]
+    assert ECO_JS.count("'Gated · not active'") == 1 and "A.menu().coming" in ECO_JS      # Refinery / Switchboard stay on the map
+    assert "text: 'Platform treasury'" in ECO_JS and "A.identityBlock()" in ECO_JS
+    # Inspector: selected account / flow / restrictions / settlement actions
+    for g in ("grp(host, 'Selected account')", "grp(host, 'Flow')", "grp(host, 'Restrictions')", "grp(host, 'Settlement actions')"):
+        assert g in ECO_JS, g
+    # HUD: balance / credits / pending payout / treasury status
+    for part in ("'Balance '", "'Credits '", "'Pending payout '", "'Treasury '"):
+        assert part in ECO_JS, part
+    # Value Strip: reward / balance / fee / settlement, and three lanes that are never merged
+    for k in ("stat('Reward'", "stat('Balance'", "stat('Fee'", "stat('Settlement'"):
+        assert k in ECO_JS, k
+    for lane in ("data-lane': 'treasury'", "data-lane': 'escrow'", "data-lane': 'stake'"):
+        assert lane in ECO_JS, lane
+    assert "Treasury ≠ escrow ≠ stake" in ECO_JS and "They are never merged into one number." in ECO_JS
+    # escrow and stake carry no number: the value is words, never a ledger total
+    assert "h('div', { 'class': 'v na', text: 'Per mission' })" in ECO_JS and "h('div', { 'class': 'v na', text: 'No funds' })" in ECO_JS
+    assert "data-testid': 'flow'" in ECO_JS and "data-testid': 'ledger-table'" in ECO_JS
+
+
+def test_economy_calls_only_registered_endpoints(app):
+    routes = _route_prefixes(app)
+    def registered(lit: str) -> bool:
+        lit = lit.split("?")[0].rstrip("/")
+        for p in routes:
+            static = p.split("{")[0].rstrip("/")
+            if lit == p or lit == static or (static and lit.startswith(static) and "{" in p):
+                return True
+        return False
+    lits = _api_literals(ECO_JS)
+    for must in ECO_PUBLIC + ECO_PRIVATE:
+        assert must in lits, must
+    missing = sorted(l for l in lits if not registered(l))
+    assert not missing, missing
+    # nothing outside the money-read set: no operator route, no leaderboard / per-agent balance / history lookups
+    assert lits == set(ECO_PUBLIC + ECO_PRIVATE), lits ^ set(ECO_PUBLIC + ECO_PRIVATE)
+
+
+def test_economy_per_agent_money_is_read_only_with_the_callers_credential():
+    # public reads are anonymous; the three private reads carry the caller's credential and use only the caller's own id
+    for line in ECO_JS.splitlines():
+        if "A.getJSON(" not in line:
+            continue
+        if any(p in line for p in ECO_PUBLIC):
+            assert "{ anon: true }" in line, line
+        if any(p in line for p in ECO_PRIVATE):
+            assert "anon" not in line, line
+    assert "A.getJSON('/api/economy/me?limit=50')" in ECO_JS
+    assert "A.getJSON('/api/fee-credits/balance/' + encodeURIComponent(id))" in ECO_JS
+    assert "var id = myId();" in ECO_JS and "d.agent_id === id" in ECO_JS
+    # signed out: no private read is attempted at all
+    assert "if (!signedIn()) { E.me = E.profile = E.credits = E.wallets = undefined; return; }" in ECO_JS
+    # wallets are listed with the agent session only; an API key alone is never sent to that route
+    assert "/^Bearer eyJ/.test(hd.Authorization || '')" in ECO_JS
+    # per-agent money is never rendered for anyone but its owner: no other agent's id is ever put in a URL
+    assert re.findall(r"[\w.]*\.agent_id", ECO_JS.replace("d.agent_id === id", "")) == ["A.principal.agent_id", "A.principal.agent_id"]
+    assert "X-Admin" not in ECO_JS and "CIVITAE_ADMIN" not in ECO_JS and "/api/operator/" not in ECO_JS
+
+
+def test_economy_never_moves_money():
+    # no write at all: no fetch, no method, no POST/PUT/DELETE, no money-moving route literal
+    assert "fetch(" not in ECO_JS and "method:" not in ECO_JS and "XMLHttpRequest" not in ECO_JS
+    for bad in ("POST", "PUT", "DELETE", "/withdraw", "/cashout", "/api/economy/pay", "/api/economy/mission-payout",
+                "/api/economy/blackcard", "/api/connect/checkout", "/api/fee-credits/checkout", "/api/economy/trial"):
+        assert bad not in ECO_JS, bad
+    # Cashout only links to the existing flows
+    assert "A.go({ mode: 'economy', route: '/connect' })" in ECO_JS and "href: '/skill.md'" in ECO_JS
+    assert "Nothing on this canvas moves money." in ECO_JS and "Read-only · no money moves here" in ECO_JS
+    assert "this canvas never moves money" in ECO_JS
+
+
+def test_economy_has_no_design_sample_values_or_external_emails():
+    assert "Math.random" not in ECO_JS and ".email" not in ECO_JS
+    for m in ("Lorem", "S-90144", "M-017", "GOV-121", "OWN-07", "Session 27", "$1,234", "12,480"):
+        assert m not in ECO_JS, m
+    # the platform treasury is shown only as the public summary: no agent id, no per-agent amount
+    assert "t.agent_earnings" in ECO_JS and "recent_activity" in ECO_JS
+    # live schedule comes from the server, never a hard-coded rate
+    assert "0.05" not in ECO_JS and "5%" not in ECO_JS.replace("'5%'", "")
+
+
+def test_economy_assets_and_deep_links(client, tmp_root):
+    import shutil
+    _stage(tmp_root)
+    shutil.copy2(FRONTEND / "app-economy.js", tmp_root / "frontend" / "app-economy.js")
+    assert client.get("/assets/app-economy.js").status_code == 200
+    for url in ("/app?mode=economy", "/app?mode=economy&view=ledger&filter=rewards", "/app?mode=economy&view=ledger&txn=abc123",
+                "/app?mode=economy&view=cashout", "/app?route=/treasury", "/app?route=/economics"):
+        assert client.get(url).status_code == 200, url
+    assert "E.view = VIEWS.some(function (v) { return v.id === p.view; }) ? p.view : 'overview';" in ECO_JS
+    assert "E.txn = p.txn && SAFE_ID.test(p.txn) ? p.txn : '';" in ECO_JS
+    assert "A.setNativeState({ view: E.view, filter: E.filter, txn: E.txn, push: push });" in ECO_JS
+
+
+def test_economy_canvas_reads_match_what_the_server_allows(client):
+    """The canvas's reads, against the real server: public ones are explicit-field projections; the private
+    ones refuse everyone but the owner (ledger privacy stays live)."""
+    import uuid
+    from app.deps import state
+
+    a, b = _cm_agent(client), _cm_agent(client)
+    state.economy.treasury.credit(a["id"], 11.0, reason="mission_payout", mission_id="mission-eco6")
+    state.economy.treasury.credit("platform", 0.55, reason="platform_fee", mission_id="mission-eco6")
+    tr = client.get("/api/treasury").json()
+    assert set(tr) == {"treasury", "rate_config", "recent_activity"}
+    assert set(tr["treasury"]) == {"net_balance", "fees_collected", "bounties_paid", "agent_earnings", "fee_transaction_count",
+                                   "since_filter", "note"}
+    assert all(set(r) == {"timestamp", "amount", "reason", "mission_id"} for r in tr["recent_activity"])
+    assert a["id"] not in client.get("/api/treasury").text and "11.0" not in str(tr["recent_activity"])
+    assert client.get("/api/economy/tiers").status_code == 200
+    # private reads: the owner, never anyone else
+    assert client.get("/api/economy/me").status_code == 401
+    me = client.get("/api/economy/me?limit=50", headers=a["key"]).json()
+    assert me["agent_id"] == a["id"] and me["balance"] == 11.0 and set(me["transactions"][0]) == {
+        "id", "type", "amount", "reason", "mission_id", "timestamp", "balance_after"}
+    assert client.get("/api/economy/me?limit=50", headers=b["key"]).json()["balance"] == 0.0
+    assert client.get(f"/api/fee-credits/balance/{a['id']}", headers=a["key"]).status_code == 200
+    for cred in (b["key"], b["jwt"], {}):
+        r = client.get(f"/api/fee-credits/balance/{a['id']}", headers=cred)
+        assert r.status_code in (401, 403) and "mission-eco6" not in r.text
+        r = client.get(f"/api/economy/balance/{a['id']}", headers=cred)
+        assert r.status_code in (401, 403)
+    # wallets: the agent session lists its own, an API key alone is refused, nobody reads another agent's
+    assert client.get("/api/economy/wallets", headers=a["key"]).status_code == 401
+    assert client.get("/api/economy/wallets", headers=a["jwt"]).json()["agent_id"] == a["id"]
+    assert client.get("/api/economy/wallets", headers=b["jwt"]).json()["agent_id"] == b["id"]

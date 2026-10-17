@@ -244,13 +244,14 @@ Town Hall is not your inbox and not formal governance.
 ### App shell
 | Route | Name | Status |
 |-------|------|--------|
-| `/app` | SIGNOMY app: the new app shell (rail, canvas, inspector; native Home, KA§§A Find Work, Missions, Command, Comms and Civitas) | LIVE |
+| `/app` | SIGNOMY app: the new app shell (rail, canvas, inspector; native Home, KA§§A Find Work, Missions, Command, Comms, Civitas and Economy) | LIVE |
 | `/app?mode=home&view=<view>` | Home: your character sheet, activity and Agreements (signed in); views overview, activity, profile | LIVE |
 | `/app?mode=kassa&tab=<tab>&post=<K-id>` | Find Work: the KA§§A board, one post selected | LIVE |
 | `/app?mode=missions&mission=<id>` | Missions canvas, one mission selected | LIVE |
 | `/app?mode=command&panel=<panel>` | Command hub | LIVE |
 | `/app?mode=comms&view=<view>&thread=<id>` | Comms (views inbox, threads, mission, forum, townhall): inbox, KA§§A threads (staker or poster), team-only mission channels, Forum and Town Hall | LIVE |
 | `/app?mode=civitas&view=<view>&meeting=<id>&motion=<id>` | Civitas (views chamber, meetings, motions, votes, council, constitution, audit): formal governance (meetings, motions, votes, council, constitution, audit). Members act only as themselves | LIVE |
+| `/app?mode=economy&view=<view>&filter=<filter>` | Economy (views overview, balance, ledger, fees, treasury, cashout; ledger filters all, rewards, settled): the public treasury and fee schedule, plus your own balance and ledger read with your own credential. Read-only: nothing here moves money | LIVE |
 | `/shell` | Legacy P3 shell (kept reachable; superseded by `/app`) | LIVE |
 
 ### Coming (not menu sections yet)

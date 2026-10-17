@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions, Command, Comms and Civitas canvases.">
+<meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions, Command, Comms, Civitas and Economy canvases.">
 <title>SIGNOMY — Home</title>
 <link rel="icon" href="/assets/signomy-icon.svg" type="image/svg+xml">
 <style>
@@ -680,6 +680,48 @@ body[data-theme="civitas"] .ins-title{font-size:17px}
 @media (max-width:1320px){ .cvx-grid{grid-template-columns:minmax(0,1fr) 220px} .cvx-seats{grid-template-columns:repeat(5,minmax(0,1fr))} }
 @media (max-width:980px){ .cvx-grid{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:760px){ .cvx-seats{grid-template-columns:repeat(3,minmax(0,1fr))} .cvx-bars{gap:6px} .cvx-bar{padding:9px} .cvx-ring .node span{display:none} .cvx-doc{max-height:none} }
+
+/* ── Economy (slice 6): value strip (treasury | escrow | stake), flow, ledger, fees, cashout status ── */
+.ec-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.ec-lane{border:1px solid;border-radius:14px;padding:13px 15px 12px;min-width:0}
+.ec-lane .k{font-size:8px;letter-spacing:.14em;text-transform:uppercase}
+.ec-lane .v{font-size:21px;line-height:1.35;margin-top:5px;color:var(--txt);overflow-wrap:anywhere}
+.ec-lane .v.na{font-size:15px;color:var(--dim)}
+.ec-lane p{font-size:10px;line-height:1.75;margin-top:4px}
+.ec-lane.t{background:var(--gold-bg);border-color:var(--gold-line)} .ec-lane.t .k{color:var(--gold)} .ec-lane.t p{color:#9C8E72}
+.ec-lane.e{background:var(--why-bg);border-color:var(--why-line)} .ec-lane.e .k{color:var(--blue-lbl)} .ec-lane.e p{color:#7C9AB4}
+.ec-lane.s{background:var(--green-bg);border-color:var(--green-line)} .ec-lane.s .k{color:var(--green)} .ec-lane.s p{color:#7E8F82}
+.ec-link{color:var(--gold-txt);font-size:10px;letter-spacing:.04em;text-decoration:underline;text-align:left}
+.ec-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.ec-gap{margin-top:16px}
+.ec-note{font-size:9.5px;line-height:1.7;color:var(--dim2);margin-top:10px}
+.ec-flow{display:flex;flex-direction:column;gap:12px}
+.ec-fr .top{display:flex;justify-content:space-between;gap:8px;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--txt2)}
+.ec-fr .top b{font-weight:400;font-size:12px;color:var(--txt);letter-spacing:0}
+.ec-fr .track{height:7px;border-radius:9px;background:#1B1F24;margin-top:7px;overflow:hidden}
+.ec-fr .track i{display:block;height:100%;border-radius:9px}
+.ec-fr.a i{background:var(--green)} .ec-fr.f i{background:var(--gold)} .ec-fr.b i{background:var(--blue)}
+.ec-fr .s{font-size:9px;color:var(--dim3);margin-top:4px}
+.ec-amt.in{color:var(--green)} .ec-amt.out{color:var(--warn)}
+.tbl tr.on td{color:var(--gold-txt);background:rgba(199,163,90,.07)}
+.tbl td b{font-weight:500;color:var(--txt)}
+.ec-me{color:var(--gold-dim)}
+.ec-seg{margin:0}
+.ec-side-t{border:1px solid var(--amber-line);background:var(--amber-bg);border-radius:14px;padding:12px 13px}
+.ec-side-t .k{font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold-dim)}
+.ec-side-t .v{font-size:19px;color:var(--amber-txt);margin-top:3px}
+.ec-side-t .s{font-size:9.5px;color:#9C8E72;margin-top:2px}
+.ec-rule{background:#17140E}
+.ec-steps{list-style:none;counter-reset:ecs;display:flex;flex-direction:column;gap:11px}
+.ec-steps li{counter-increment:ecs;position:relative;padding-left:26px;font-size:10.5px;line-height:1.75;color:var(--txt2)}
+.ec-steps li::before{content:counter(ecs);position:absolute;left:0;top:1px;width:18px;height:18px;border-radius:50%;border:1px solid var(--gold-line);background:var(--gold-bg);color:var(--gold-txt);font-size:9px;display:flex;align-items:center;justify-content:center}
+.ec-steps li b{color:var(--txt);font-weight:500}
+.ec-doors{display:flex;flex-direction:column;gap:8px}
+.ec-doors .btn2{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;height:auto;min-height:36px;padding:8px 14px;text-decoration:none}
+#inspector > .lbl.ec-grp{display:block;margin:22px 0 0;color:var(--gold-dim)} #inspector > .ins-sub + .lbl.ec-grp{margin-top:0}
+.acts.ec-acts{margin-top:8px}
+@media (max-width:1320px){ .ec-strip{gap:8px} }
+@media (max-width:980px){ .ec-two,.ec-strip{grid-template-columns:minmax(0,1fr)} }
 </style>
 </head>
 <body>
@@ -734,5 +776,6 @@ body[data-theme="civitas"] .ins-title{font-size:17px}
 <script src="/assets/app-command.js"></script>
 <script src="/assets/app-comms.js"></script>
 <script src="/assets/app-civitas.js"></script>
+<script src="/assets/app-economy.js"></script>
 </body>
 </html>

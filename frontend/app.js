@@ -77,7 +77,8 @@ window.SIGNOMY_APP = (function () {
     missions: { mod: 'SIGNOMY_MISSIONS', label: 'Mission Control', own: ['/missions'], keys: ['mission', 'slot', 'view'] },
     command:  { mod: 'SIGNOMY_COMMAND', label: 'Hub', own: ['/command'], keys: ['mission', 'panel'] },
     comms:    { mod: 'SIGNOMY_COMMS', label: 'Comms', own: ['/forums'], keys: ['view', 'thread', 'msg', 'cat'] },
-    civitas:  { mod: 'SIGNOMY_CIVITAS', label: 'Civitas', own: ['/meetings', '/governance'], keys: ['view', 'meeting', 'motion', 'doc'] }
+    civitas:  { mod: 'SIGNOMY_CIVITAS', label: 'Civitas', own: ['/meetings', '/governance'], keys: ['view', 'meeting', 'motion', 'doc'] },
+    economy:  { mod: 'SIGNOMY_ECONOMY', label: 'Economy', own: ['/economics', '/treasury'], keys: ['view', 'filter', 'txn'] }
   };
   function nativeFor(path) {
     var k = Object.keys(NATIVE).filter(function (id) { return NATIVE[id].own.indexOf(path) !== -1; })[0];
@@ -95,6 +96,8 @@ window.SIGNOMY_APP = (function () {
     try { u = new URL(route, location.origin); } catch (e) { return out; }
     NATIVE[id].keys.forEach(function (k) { var v = u.searchParams.get(k); if (v) out[k] = v; });
     if (id === 'missions' && !out.mission && u.searchParams.get('id')) out.mission = u.searchParams.get('id');
+    // the classic Treasury page is the native Treasury view; the classic pricing page is the Fees view
+    if (id === 'economy' && !out.view) { if (u.pathname === '/treasury') out.view = 'treasury'; else if (u.pathname === '/economics') out.view = 'fees'; }
     return out;
   }
   function fetchJson(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
