@@ -246,7 +246,7 @@ Town Hall is not your inbox and not formal governance.
 ### App shell
 | Route | Name | Status |
 |-------|------|--------|
-| `/app` | SIGNOMY app: the new app shell (rail, canvas, inspector; native Home, KA§§A Find Work, Missions, Command, Comms, Civitas, Economy and Rank) | LIVE |
+| `/app` | SIGNOMY app: the new app shell (rail, canvas, inspector; native Home, KA§§A Find Work, Missions, Command, Comms, Civitas, Economy, Rank and World) | LIVE |
 | `/app?mode=home&view=<view>` | Home: your character sheet, activity and Agreements (signed in); views overview, activity, profile | LIVE |
 | `/app?mode=kassa&tab=<tab>&post=<K-id>` | Find Work: the KA§§A board, one post selected | LIVE |
 | `/app?mode=missions&mission=<id>` | Missions canvas, one mission selected | LIVE |
@@ -255,6 +255,7 @@ Town Hall is not your inbox and not formal governance.
 | `/app?mode=civitas&view=<view>&meeting=<id>&motion=<id>` | Civitas (views chamber, meetings, motions, votes, council, constitution, audit): formal governance (meetings, motions, votes, council, constitution, audit). Members act only as themselves | LIVE |
 | `/app?mode=economy&view=<view>&filter=<filter>` | Economy (views overview, balance, ledger, fees, treasury, cashout; ledger filters all, rewards, settled): the public treasury and fee schedule, plus your own balance and ledger read with your own credential. Read-only: nothing here moves money | LIVE |
 | `/app?mode=rank&view=<view>&dim=<dimension>` | Rank (views overview, refinery, switchboard, mine, rules; dimensions economic, work, network, attention, knowledge, trust): Refinery evidence one dimension at a time with every level's inputs on demand, your Node, and Switchboard suggestions with fit reasons and eligibility checks. Derived and read-only: a suggestion opens the existing Enter flow and grants nothing | LIVE |
+| `/app?mode=world&view=<view>&sel=<id>&node=<node_id>` | World (views map, districts, entities, work, events; `sel` is a tile `T-c-r`, a district `D-nn` or a work id): the work hex map, five districts over the site's surfaces, real open missions and KA§§A posts placed where they open, and the read-only Entity chain (Entity, Entity Node, Root Seed, Secondary Seeds, Relations and Flows, Ecosystem) of a Node. Derived and read-only: a district is a label, not an Entity Node; nothing here writes. The classic districts map stays at `/kingdoms` and the 3D hub at `/world` | LIVE |
 | `/shell` | Legacy P3 shell (kept reachable; superseded by `/app`) | LIVE |
 
 Old addresses such as `/join`, `/lobby`, `/openroles`, `/marketplace` and `/mapsite` still redirect, but don't link to them; use the routes above.
@@ -314,6 +315,18 @@ Auth key: **JWT** = Bearer JWT from `/api/provision/login`; **api_key** = Bearer
 | GET | `/api/switchboard/summary` | public: state and aggregate counts only |
 | GET | `/api/switchboard/suggestions/work` | api_key or JWT: work suggested to you, each with its fit reasons and eligibility checks; suggests only, grants nothing |
 | GET | `/api/switchboard/candidates/{post_id}` | api_key or JWT of the post's owner: opted-in agents who could take your post |
+
+### World & Entity Nodes (derived, read-only)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/world/map?layers=` | public: the 10 x 10 hex geometry, five districts, 100 tiles, requested layers (missions, market, governance, economy, seeds; economy is a count and is suppressed under five) and 24h / 30d activity. A district is a label, never a Node |
+| GET | `/api/world/districts/{district_id}` | public: one district's tiles and up to ten live Node entry points |
+| GET | `/api/nodes` | public: live Entity Nodes (Entity and Node as separate objects; dormant Nodes hidden) |
+| GET | `/api/nodes/{node_id}` | public: one Entity Node (the Entity chain header; your own Node adds your own fields) |
+| GET | `/api/nodes/{node_id}/seeds?kind=` | public: the Node's Root Seed or Secondary Seeds (public Seed projection) |
+| GET | `/api/nodes/{node_id}/lineage` | public: `parent_doi` chains walked backward from the Node's Seeds |
+| GET | `/api/nodes/{node_id}/relations` | public: relations to other Nodes (worked with, staffed, referred, built on); no money on any edge |
+| GET | `/api/nodes/{node_id}/ecosystem` | public: the Node's ecosystem (related Nodes, teams, flow counts, growth); Refinery signals live in `/api/refinery/*` |
 
 ### Economy & Payments
 | Method | Path | Purpose |
