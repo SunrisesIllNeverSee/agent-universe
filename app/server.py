@@ -579,6 +579,10 @@ def create_app(root: Path | None = None) -> FastAPI:
     from app.routes.refinery import router as refinery_router
     app.include_router(refinery_router)
 
+    # Phase 6C: read-only, pull-only Switchboard suggestions (GET only; see app/derived/switchboard.py)
+    from app.routes.switchboard import router as switchboard_router
+    app.include_router(switchboard_router)
+
     from app.routes.advisory import router as advisory_router
     app.include_router(advisory_router)
 
