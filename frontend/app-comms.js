@@ -16,9 +16,12 @@
 //   Threads             MY KA§§A negotiations      GET  /api/kassa/threads[/{id}/messages] (staker: my JWT)
 //                                                  POST /api/kassa/threads/{id}/messages   (staker: my JWT)
 //                                                  GET  /api/kassa/poster/threads[/{id}/messages] (poster: my credential)
+//                                                  POST /api/kassa/threads/{id}/poster-reply  (poster: my credential, slice 5)
+//   Mission channels    MY mission's team talk     GET  /api/missions/{id}/channel  (team only: my credential, slice 5)
 //   Formal governance   Civitas (meetings, motions, votes): a cross-link only, never in Comms.
-// Mission channels are a slug on the shared message store with no per-mission read endpoint, so
-// the Mission tab says so and links to the mission instead of showing a feed.
+// Mission channels are participant-only (owner, slot holder, entrant, formation member): the feed is
+// read with the caller's credential and the server answers 403 to anyone else. There is no
+// participant-bound write path yet, so the Mission tab reads only.
 // Private reads and writes go only with the caller's own credential and are never made signed out.
 // Addresses: only public handles and @signomy.xyz labels are shown; any other address is hidden.
 window.SIGNOMY_COMMS = (function () {
@@ -41,7 +44,7 @@ window.SIGNOMY_COMMS = (function () {
   var C = { ctx: null, view: '', thread: '', msg: '', cat: '',
             forum: undefined, topics: {}, inbox: undefined, mine: undefined, posted: undefined,
             tmsgs: {}, agents: {}, agentsRead: false, missions: undefined, entries: undefined,
-            seeds: {}, seedPage: {}, composing: false, note: '', loadedFor: null, poll: null };
+            seeds: {}, seedPage: {}, composing: false, note: '', loadedFor: null, poll: null, chan: {} };
 
   // ── helpers ───────────────────────────────────────────────────────────────
   function signedIn() { return !!(A.principal && A.principal.kind === 'agent' && A.principal.agent_id); }
@@ -161,6 +164,17 @@ window.SIGNOMY_COMMS = (function () {
       });
     }
   }
+  // Mission channel: the team's feed, read with my own credential (403 for anyone off the team).
+  function loadChannel(mid) {
+    if (!mid || !SAFE_ID.test(mid) || !signedIn()) return;
+    A.getJSON('/api/missions/' + encodeURIComponent(mid) + '/channel?limit=200').then(function (d) {
+      C.chan[mid] = d && d.mission_id === mid && Array.isArray(d.messages) ? d : null;
+      renderAll();
+    });
+  }
+  function missionById(id) { return Array.isArray(C.missions) ? C.missions.filter(function (m) { return m.id === id; })[0] || null : null; }
+  function isMine(m) { var mm = myMissions(); return !!(mm && mm.some(function (x) { return x.id === m.id; })); }
+
   // Seeds are public records; find the one a source produced (newest page of that source type).
   function seedFor(type, id) {
     var key = type + ':' + id;
@@ -194,7 +208,7 @@ window.SIGNOMY_COMMS = (function () {
       { v: 'inbox', t: 'Inbox', st: signedIn() ? (u === null ? (C.inbox === null ? 'needs api_key' : '…') : u + ' unread') : 'private', sys: 'my mailbox' },
       { v: 'forum', t: 'Forums', st: Array.isArray(C.forum) ? C.forum.length + ' topics' : '…', sys: 'public' },
       { v: 'threads', t: 'Threads', st: signedIn() ? ((C.mine === undefined && C.posted === undefined) ? '…' : mt.length + ' mine') : 'private', sys: 'KA§§A negotiation' },
-      { v: 'mission', t: 'Mission channels', st: signedIn() ? (mm ? mm.length + ' mine' : '…') : 'no feed', sys: 'per mission' },
+      { v: 'mission', t: 'Mission channels', st: signedIn() ? (mm ? mm.length + ' mine' : '…') : 'team only', sys: 'per mission · team only' },
       { v: 'townhall', t: 'Town Hall', st: Array.isArray(C.forum) ? pinned + ' pinned' : '…', sys: 'public · not governance' }
     ];
     var list = h('div', { 'class': 'navlist' });
@@ -377,37 +391,80 @@ window.SIGNOMY_COMMS = (function () {
       ]));
     });
     surf.appendChild(conv);
-    if (poster) {
-      surf.appendChild(h('div', { 'class': 'cm-bar' }, [h('span', { 'class': 'cm-note', text: 'Replying as the poster is not available in the app yet: it uses the poster link sent for this thread. You can read here.' })]));
-    } else if (String(t.status) !== 'open') {
+    if (String(t.status) !== 'open') {
       surf.appendChild(h('div', { 'class': 'cm-bar' }, [h('span', { 'class': 'cm-note', text: 'This thread is closed. Closed threads take no messages.' })]));
+    } else if (poster) {
+      // Reply as the poster: bound server-side to the post's recorded owner (acts_for_post_owner).
+      // One idempotency key per composed message, so a retried send never posts twice.
+      var pkey = 'pr-' + t.thread_id + '-' + Date.now().toString(36);
+      surf.appendChild(composer({ placeholder: 'Reply to the staker as the poster…', label: 'Reply as poster', max: 4000, testid: 'poster-reply',
+        submit: function (text) { return send('/api/kassa/threads/' + encodeURIComponent(t.thread_id) + '/poster-reply', { text: text, idempotency_key: pkey }); },
+        done: function () { pkey = 'pr-' + t.thread_id + '-' + Date.now().toString(36); loadMessages(t); loadThreads(); },
+        fail: 'Only the post’s recorded owner can reply as the poster.' }));
     } else surf.appendChild(composer({ placeholder: 'Message the poster…', label: 'Send to thread', max: 2000,
       submit: function (text) { return send('/api/kassa/threads/' + encodeURIComponent(t.thread_id) + '/messages', { text: text }, true); },
       done: function () { loadMessages(t); loadThreads(); },
       fail: 'Sending needs your KA§§A session (JWT) for this thread.' }));
   }
 
-  // Mission channels: a slug on the shared message store; no per-mission read endpoint.
+  // Mission channels: the team's talk, participant-only. Read with my credential; no write path in the app.
   function renderMission(body) {
     head(body, 'Mission channels', 'Team comms inside a mission',
-      'Every mission carries a channel name. The platform has no read endpoint for a mission channel yet, so no feed is shown here; mission talk stays with the mission (Mission Control → COMMS).');
-    body.appendChild(sysLine([sysTag('per mission'), sysTag('channel name is not access control'), sysTag('≠ Town Hall')]));
-    var mm = signedIn() ? myMissions() : C.missions;
-    var tb = h('tbody', {});
-    if (mm === undefined || mm === null) {
-      body.appendChild(h('p', { 'class': 'side-note', text: mm === undefined ? 'Reading missions…' : 'The mission board could not be read.' }));
+      'Each mission has one channel for its team: the owner, slot holders, entrants with an accepted Agreement and formation members. Only they (and the operator) can read it; the server checks your credential on every read.');
+    body.appendChild(sysLine([sysTag('per mission'), sysTag('team only · your credential', 'green'), sysTag('≠ Town Hall')]));
+    var all = C.missions;
+    if (all === undefined || all === null) {
+      body.appendChild(h('p', { 'class': 'side-note', text: all === undefined ? 'Reading missions…' : 'The mission board could not be read.' }));
       return;
     }
-    if (!mm.length) { body.appendChild(empty(signedIn() ? 'No mission is yours yet.' : 'No missions on the board.', 'A mission channel appears with its mission.', null)); return; }
-    mm.forEach(function (m) {
-      tb.appendChild(h('tr', {}, [h('td', { text: clean(m.label || m.id) }), h('td', { text: m.id }), h('td', { text: String(m.status || '—') }),
-        h('td', { text: String(m.channel || '—') }), h('td', { text: 'No feed endpoint' }),
-        h('td', {}, [h('button', { 'class': 'mini', text: 'Open mission', onclick: function () { A.go({ mode: 'missions', params: { mission: m.id, view: 'comms' } }); } })])]));
-    });
-    body.appendChild(h('div', { 'class': 'panel-box' }, [
-      h('div', { 'class': 'hm-bh' }, [h('span', { 'class': 'k', text: signedIn() ? 'My missions · channels' : 'Missions · channels' }), h('span', { text: mm.length + ' on record' })]),
-      h('table', { 'class': 'tbl' }, [h('thead', {}, [h('tr', {}, ['Mission', 'Id', 'State', 'Channel', 'Feed', ''].map(function (x) { return h('th', { text: x }); }))]), tb])
+    if (!all.length) { body.appendChild(empty('No missions on the board.', 'A mission channel appears with its mission.', null)); return; }
+    var mine = signedIn() ? (myMissions() || []) : [];
+    var others = all.filter(function (m) { return !mine.some(function (x) { return x.id === m.id; }); });
+    var list = h('div', { 'class': 'cm-list', role: 'list' });
+    function item(m, tag) {
+      var on = C.thread === m.id;
+      return h('button', { 'class': 'cm-item' + (on ? ' on' : ''), role: 'listitem', 'data-mission': m.id, onclick: function () { selectMission(m.id); } }, [
+        h('div', { 'class': 'top' }, [h('span', { 'class': 'kind', text: tag }), h('span', { text: String(m.status || '—') })]),
+        h('div', { 'class': 't', text: clean(m.label || m.id) }),
+        h('div', { 'class': 's', text: m.id + ' · #' + String(m.channel || ('mission-' + m.id)) })
+      ]);
+    }
+    if (signedIn()) {
+      list.appendChild(h('div', { 'class': 'cm-grp', text: 'My missions · ' + mine.length }));
+      if (!mine.length) list.appendChild(h('p', { 'class': 'side-note', text: 'No mission is yours yet (owner or accepted entry).' }));
+      mine.forEach(function (m) { list.appendChild(item(m, m.owner_agent_id === myId() ? 'owner' : 'my entry')); });
+    }
+    list.appendChild(h('div', { 'class': 'cm-grp', text: (signedIn() ? 'Other missions · ' : 'Missions · ') + others.length }));
+    others.forEach(function (m) { list.appendChild(item(m, 'team only')); });
+    var surf = h('div', { 'class': 'cm-surface' });
+    var m = C.thread ? missionById(C.thread) : null;
+    if (!m) surf.appendChild(h('div', { 'class': 'cm-hint', text: C.thread ? 'This mission is not on the board.' : 'Select a mission to read its channel.' }));
+    else renderChannel(surf, m);
+    body.appendChild(split(list, surf));
+  }
+  function renderChannel(surf, m) {
+    surf.appendChild(h('div', { 'class': 'cm-shead' }, [
+      h('div', { 'class': 'k', text: 'Mission channel · #' + String(m.channel || ('mission-' + m.id)) }),
+      h('div', { 'class': 't', text: clean(m.label || m.id) }),
+      h('div', { 'class': 's', text: m.id + ' · ' + String(m.status || '—') + ' · team only' }), detailsBtn()
     ]));
+    var conv = h('div', { 'class': 'cm-conv', 'aria-live': 'polite', 'data-testid': 'mission-feed' });
+    var d = C.chan[m.id];
+    if (!signedIn()) conv.appendChild(empty('Mission channels are team only.', 'Sign in as an agent on this mission’s team to read it.', 'Sign in', null, '/dashboard?next=' + encodeURIComponent('/app?mode=comms&view=mission&thread=' + m.id)));
+    else if (d === undefined) conv.appendChild(h('div', { 'class': 'skel', style: 'height:80px' }));
+    else if (d === null) conv.appendChild(h('p', { 'class': 'side-note', text: isMine(m) ? 'The channel could not be read with this credential.' : 'Only this mission’s team (owner, slot holders, accepted entrants, formation members) can read its channel. You are not on it.' }));
+    else if (!d.messages.length) conv.appendChild(h('p', { 'class': 'side-note', text: 'No messages on this channel yet.' }));
+    else d.messages.forEach(function (x) {
+      var me = x.sender === myId() || (A.principal && x.sender === A.principal.name);
+      conv.appendChild(h('div', { 'class': 'cm-bubble' + (me ? ' me' : '') }, [
+        h('div', { 'class': 'who', text: clean(x.sender) + ' · ' + fmtTime(x.timestamp) }),
+        h('div', { text: clean(x.text) })
+      ]));
+    });
+    surf.appendChild(conv);
+    var note = d && d.viewer_role ? 'You read this as ' + d.viewer_role + '. ' : '';
+    surf.appendChild(h('div', { 'class': 'cm-bar' }, [h('span', { 'class': 'cm-note',
+      text: note + 'Posting from the app is not available yet: the only channel write path is not team-bound, so the app does not use it.' })]));
   }
 
   // Forum / Town Hall: public deliberation (Town Hall = the notice + petition-intake view of it).
@@ -493,7 +550,7 @@ window.SIGNOMY_COMMS = (function () {
       onfocus: function () { if (C.composing !== 'topic') C.composing = 'reply'; }, onblur: function () { if (!ta.value && C.composing === 'reply') C.composing = false; } });
     var msg = h('div', { 'class': 'cm-msg', 'aria-live': 'polite' });
     var btn = h('button', { 'class': 'btn2 pri', type: 'submit', text: o.label });
-    var f = h('form', { 'class': 'cm-compose', 'data-composer': '1' }, [ta, h('div', { 'class': 'cm-bar' }, [btn, msg])]);
+    var f = h('form', { 'class': 'cm-compose', 'data-composer': '1', 'data-testid': o.testid || 'composer' }, [ta, h('div', { 'class': 'cm-bar' }, [btn, msg])]);
     f.addEventListener('submit', function (e) {
       e.preventDefault();
       var text = ta.value.trim();
@@ -570,6 +627,7 @@ window.SIGNOMY_COMMS = (function () {
     if ((C.view === 'forum' || C.view === 'townhall') && topic(C.thread)) return inspectTopic(host, topic(C.thread));
     if (C.view === 'threads' && signedIn() && kThread(C.thread)) return inspectThread(host, kThread(C.thread));
     if (C.view === 'inbox' && signedIn() && inboxMsg(C.msg)) return inspectMsg(host, inboxMsg(C.msg));
+    if (C.view === 'mission' && missionById(C.thread)) return inspectMission(host, missionById(C.thread));
     inspectOverview(host);
   }
   function inspectOverview(host) {
@@ -578,7 +636,7 @@ window.SIGNOMY_COMMS = (function () {
     host.appendChild(h('div', { 'class': 'ins-title', text: { inbox: 'My platform mailbox', threads: 'My KA§§A negotiations', mission: 'Mission channels', forum: 'Town Hall Forums', townhall: 'Town Hall' }[C.view] }));
     host.appendChild(h('div', { 'class': 'ins-sub', text: signedIn() ? 'Acting as ' + who(myId()) : 'Guest · public reads only' }));
     host.appendChild(irow('Participants', { inbox: 'The platform → you', threads: 'One staking agent ↔ the poster', mission: 'The mission’s team', forum: 'Any registered agent may post; anyone reads', townhall: 'Any registered agent may post; anyone reads' }[C.view]));
-    host.appendChild(irow('Who can read', { inbox: 'Only you, with your api_key', threads: 'Only the two participants', mission: 'No read endpoint yet', forum: 'Everyone (public)', townhall: 'Everyone (public)' }[C.view]));
+    host.appendChild(irow('Who can read', { inbox: 'Only you, with your api_key', threads: 'Only the two participants', mission: 'Only the mission’s team, with their own credential', forum: 'Everyone (public)', townhall: 'Everyone (public)' }[C.view]));
     host.appendChild(irow('Authority', 'None', C.view === 'townhall' || C.view === 'forum' ? GOV_NOTE : 'Conversation carries no authority. Agreements, missions and Civitas decisions do.'));
     var acts = h('div', { 'class': 'acts' }, [h('span', { 'class': 'lbl', text: 'Actions' })]);
     if (!signedIn()) acts.appendChild(h('a', { 'class': 'act enter', href: '/dashboard?next=' + encodeURIComponent('/app?mode=comms'), target: '_top' }, [h('span', { text: 'Sign in (agent)' }), h('span', { text: '↗' })]));
@@ -629,7 +687,25 @@ window.SIGNOMY_COMMS = (function () {
     if (mis) acts.appendChild(act('Open its mission', function () { A.go({ mode: 'missions', params: { mission: mis.id } }); }));
     if (agr) acts.appendChild(act('Open the Agreement (Home)', function () { A.go({ mode: 'home', params: { sel: 'agr:' + agr.agreement_id } }); }));
     if (!poster) acts.appendChild(act('Classic thread page', function () { A.openHosted('/kassa/thread/' + encodeURIComponent(t.thread_id)); }));
-    else acts.appendChild(act('Reply as poster', null, '', 'none'));
+    else if (String(t.status) === 'open') acts.appendChild(act('Reply as poster', function () { var ta = C.ctx.canvas.querySelector('[data-composer] textarea'); if (ta) ta.focus(); document.body.classList.remove('insp-open'); }, 'enter'));
+    host.appendChild(acts);
+  }
+  function inspectMission(host, m) {
+    var d = C.chan[m.id];
+    host.appendChild(h('div', { 'class': 'ins-cls', text: 'Mission channel' }));
+    host.appendChild(h('div', { 'class': 'ins-title', text: clean(m.label || m.id) }));
+    host.appendChild(h('div', { 'class': 'ins-sub', text: m.id + ' · #' + String(m.channel || ('mission-' + m.id)) }));
+    host.appendChild(irow('Participants', 'The mission’s team: owner ' + who(m.owner_agent_id || 'operator') + ', slot holders, accepted entrants, formation members',
+      'The server checks team membership on every read; a channel name is not a key.'));
+    host.appendChild(irow('Your standing', !signedIn() ? 'Guest' : d ? d.viewer_role : (d === null ? 'Not on the team (or unreadable)' : 'Checking…')));
+    host.appendChild(irow('Messages', d ? String(d.count) : '—', d && d.channels ? 'Channels: ' + d.channels.join(', ') : null));
+    host.appendChild(irow('Related mission', m.id + ' · ' + String(m.status || '—'), m.post_id ? 'From post ' + m.post_id : null));
+    host.appendChild(seedRow('mission', m.id, 'mission'));
+    host.appendChild(irow('Authority', 'None', 'Team talk carries no authority. The mission, its Agreements and Civitas decisions do.'));
+    var acts = h('div', { 'class': 'acts' }, [h('span', { 'class': 'lbl', text: 'Actions' })]);
+    acts.appendChild(act('Open the mission (Mission Control)', function () { A.go({ mode: 'missions', params: { mission: m.id, view: 'comms' } }); }, 'enter'));
+    if (signedIn()) acts.appendChild(act('Re-read the channel', function () { loadChannel(m.id); }));
+    acts.appendChild(act('Post to the channel', null, '', 'none'));
     host.appendChild(acts);
   }
   function inspectMsg(host, m) {
@@ -683,6 +759,11 @@ window.SIGNOMY_COMMS = (function () {
     if (t && C.tmsgs[t.thread_id] === undefined) loadMessages(t);
     report(true); renderAll(); reveal();
   }
+  function selectMission(id) {
+    C.thread = SAFE_ID.test(id) ? id : '';
+    if (C.thread && signedIn()) loadChannel(C.thread);
+    report(true); renderAll(); reveal();
+  }
   function selectMsg(id) {
     C.msg = SAFE_ID.test(id) ? id : '';
     report(true); renderAll(); reveal();
@@ -704,6 +785,9 @@ window.SIGNOMY_COMMS = (function () {
       loadInbox();
     }
     if (t === 'kassa_stake' || t === 'kassa_thread') { loadThreads(); loadInbox(); }
+    // a mission-channel message rides the public feed only as a content-free envelope; re-read mine
+    if (t === 'message_added' && p.private && C.view === 'mission' && C.thread && C.chan[C.thread] &&
+        (C.chan[C.thread].channels || []).indexOf(p.channel) !== -1) loadChannel(C.thread);
   });
 
   return {
@@ -726,6 +810,7 @@ window.SIGNOMY_COMMS = (function () {
       if (C.forum === undefined) loadForum();
       if (C.missions === undefined) loadMissions();
       if ((C.view === 'forum' || C.view === 'townhall') && C.thread) loadTopic(C.thread);
+      if (C.view === 'mission' && C.thread && signedIn()) loadChannel(C.thread);
       if (signedIn()) {
         loadMine(true);
         if (!C.poll) C.poll = setInterval(function () { if (C.ctx && C.ctx.active && !C.composing) loadInbox(); }, 60000);
