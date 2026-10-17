@@ -1,0 +1,27 @@
+{
+  "_version": 1,
+  "_note": "Phase 6B Refinery configuration. Every value here is echoed in every Refinery response (thresholds) and the file's sha256 is in derivation.config_hash. Changing a number is a config edit, never a code change. There is deliberately no composite, no weight and no scale in this file.",
+  "version": "r0.1.0",
+  "dimensions": ["work", "economic", "network", "attention", "knowledge", "trust"],
+  "thresholds": {
+    "thin": {"items": 1},
+    "established": {"items": 5, "counterparties": 3, "window_days": 180},
+    "network_established": {"counterparties": 3, "repeat_relationships": 1, "window_days": 180},
+    "trust_established": {"items": 5, "counterparties": 3, "window_days": 180, "max_open_disputes": 0},
+    "knowledge_max_level": "thin"
+  },
+  "pair_cap": 3,
+  "burst_hours": 24,
+  "freshness": {"recent_window_days": 90, "fresh_days": 30, "aging_days": 90},
+  "node_dormant_after_days": 30,
+  "refs_cap": 25,
+  "rank": {"default_dimension": "work", "default_limit": 25, "max_limit": 100},
+  "excluded_seed_types": ["touched"],
+  "excluded_source_types": [
+    "heartbeat", "registration", "message", "touched", "metric_logged", "mission_metric",
+    "meeting_joined", "profile_update", "vault_loaded", "vault_upload"
+  ],
+  "rate_limits_per_minute": {"public": 60, "me": 30},
+  "snapshot_ttl_seconds": 60,
+  "snapshot_min_seconds": 5
+}

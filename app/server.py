@@ -549,6 +549,7 @@ def create_app(root: Path | None = None) -> FastAPI:
     from app.routes.principal import router as principal_router
     from app.routes.workentry import router as workentry_router
     from app.routes.escrow import router as escrow_router
+    from app.routes.derived import router as derived_router
 
     app.include_router(pages_router)
     app.include_router(core_router)
@@ -572,6 +573,15 @@ def create_app(root: Path | None = None) -> FastAPI:
     app.include_router(principal_router)
     app.include_router(workentry_router)
     app.include_router(escrow_router)
+    app.include_router(derived_router)
+
+    # Phase 6B: read-only derived Refinery (GET only; see app/derived/refinery.py)
+    from app.routes.refinery import router as refinery_router
+    app.include_router(refinery_router)
+
+    # Phase 6C: read-only, pull-only Switchboard suggestions (GET only; see app/derived/switchboard.py)
+    from app.routes.switchboard import router as switchboard_router
+    app.include_router(switchboard_router)
 
     from app.routes.advisory import router as advisory_router
     app.include_router(advisory_router)

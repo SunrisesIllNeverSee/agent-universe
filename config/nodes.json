@@ -1,0 +1,38 @@
+{
+  "_version": "n0.1.0",
+  "_note": "PROPOSED defaults for the derived Entity / Node / Ecosystem projections (P6 plan 6A). Every value is a threshold, not authority: nothing here writes state. The file's SHA-256 is echoed in every response as derivation.config_hash. Built on the plan's recommended defaults (reversible by editing this file).",
+  "node_dormant_after_days": 30,
+  "provisional_until_independent_outcomes": 1,
+  "growth_window_days": 30,
+  "secondary_seed_exclude_source_types": [
+    "heartbeat", "registration", "message", "metric_logged", "mission_metric", "kassa_contact", "contact"
+  ],
+  "relations": {
+    "public_types": ["staffed", "worked_with", "referred", "built_on"],
+    "public_bases": ["agreement_commitment", "team", "recruitment", "lineage", "slot"],
+    "agreement_commitment_states": ["accepted", "active", "completed"],
+    "agreement_entry_states_excluded": ["intent"],
+    "lineage_exclude_source_types": ["work_entry_agreement", "work_entry_gate", "work_entry_deploy"]
+  },
+  "caps": {
+    "list_default_limit": 50,
+    "list_max_limit": 200,
+    "seeds_default_limit": 50,
+    "seeds_max_limit": 200,
+    "lineage_chains": 50,
+    "lineage_chain_length": 50,
+    "provenance_refs": 25,
+    "related_nodes": 100,
+    "teams": 25
+  },
+  "candidates": {
+    "min_actors": 3,
+    "min_outcomes": 3,
+    "min_distinct_opportunities": 2,
+    "min_span_days": 14
+  },
+  "rate_limits": {
+    "public_per_minute": 60,
+    "caller_per_minute": 30
+  }
+}

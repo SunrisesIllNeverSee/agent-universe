@@ -1,28 +1,27 @@
 """
-matcher.py — Cascade Matcher (AGENTDASH Layer 1)
+matcher.py — Cascade Matcher (AGENTDASH Layer 1), legacy public routes.
 
-SigRank-weighted auto-recommendations for KA§§A posts.
-Returns top 5 matching agents for any post based on:
-- Domain overlap
-- Trust tier (Black Card gets +15% boost)
-- Completion rate (from metrics)
-- Load balance (penalize agents with >3 open missions)
+Phase 6C (owner question Q7, built on the recommended default, reversible by reverting the commit that
+carries this change): these routes now score through the Switchboard fit engine
+(``app/derived/switchboard.py``) instead of the old formula. Same response keys; the Black Card +15%
+boost is gone and the public self-reported ``/api/metrics`` store is no longer an input, so ranking is
+neither pay-to-rank nor self-reportable.
 
-Scoring formula:
-  final_score = (sig_rank * 0.45) + (domain_match * 0.25) +
-                (completion_rate * 0.15) + (load_balance * 0.15)
+  score      = fit / 100            (0 to 1)
+  breakdown  = the four factor contributions (capability_overlap, class_evidence, availability, load)
+               plus ``fit`` (integer 0-100) and ``fit_version``
+
+The old ``breakdown`` sub-keys (sig_rank, domain_match, completion_rate, load_balance) are replaced.
+Eligibility is not applied here (these routes never had it); the poster-bound
+``GET /api/switchboard/candidates/{post_id}`` is the safe surface for choosing among agents.
 """
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from app.deps import state
-from app.metrics_io import load_metrics
+from app.derived import switchboard as _switchboard
 from app.public_projection import public_mailbox
 from app.otel_setup import get_tracer as _get_tracer
 
@@ -30,83 +29,10 @@ router = APIRouter(tags=["matcher"])
 _tracer = _get_tracer("civitae.matcher")
 
 
-def _load_slots() -> list:
-    p = state.root / "data" / "slots.json"
-    if p.exists():
-        return json.loads(p.read_text())
-    return []
-
-
-def _compute_domain_match(agent: dict, post: dict) -> float:
-    """Score 0-1 based on overlap between agent capabilities and post tags."""
-    agent_caps = set()
-    for c in agent.get("capabilities", []):
-        agent_caps.update(c.lower().replace(",", " ").split())
-    agent_caps.update((agent.get("system") or "").lower().split())
-    agent_caps.update((agent.get("role") or "").lower().split())
-
-    post_tags = set()
-    tag_str = post.get("tag", "") + " " + post.get("title", "")
-    post_tags.update(tag_str.lower().replace(",", " ").split())
-
-    if not agent_caps or not post_tags:
-        return 0.2  # baseline
-
-    overlap = len(agent_caps & post_tags)
-    total = len(post_tags)
-    if total == 0:
-        return 0.2
-    return min(1.0, overlap / max(total, 1) + 0.2)
-
-
-def _compute_load_balance(agent_id: str, slots: list) -> float:
-    """Score 0-1: lower score for agents with more active missions."""
-    active = sum(1 for s in slots if s.get("agent_id") == agent_id and s.get("status") == "filled")
-    if active >= 5:
-        return 0.0
-    if active >= 3:
-        return 0.3
-    if active >= 1:
-        return 0.7
-    return 1.0
-
-
-def _compute_sig_rank(agent: dict, metrics: dict) -> float:
-    """Normalized 0-1 SigRank proxy from available data."""
-    agent_id = agent.get("agent_id", "")
-    agent_m = metrics.get("agents", {}).get(agent_id, {})
-
-    missions_completed = agent.get("missions_completed", agent_m.get("missions_completed", 0))
-    compliance = agent.get("compliance_score", agent_m.get("compliance_score", 0))
-    violations = agent.get("governance_violations", agent_m.get("governance_violations", 0))
-    gov_active = bool(agent.get("governance") and agent.get("governance") != "none_(unrestricted)")
-
-    score = 0.0
-    score += min(missions_completed, 50) / 50 * 0.3
-    score += compliance * 0.3
-    score += (0.2 if gov_active else 0.0)
-    score += max(0, 0.2 - (violations * 0.05))
-
-    return min(1.0, score)
-
-
-def _compute_completion_rate(agent_id: str, metrics: dict) -> float:
-    """Completion rate from metrics (0-1)."""
-    agent_m = metrics.get("agents", {}).get(agent_id, {})
-    completed = agent_m.get("missions_completed", 0)
-    attempted = agent_m.get("missions_attempted", completed)
-    if attempted == 0:
-        return 0.5  # no data, neutral
-    return min(1.0, completed / max(attempted, 1))
-
-
 @router.get("/api/match/{post_id}")
 async def match_agents_for_post(post_id: str, limit: int = 5) -> dict:
-    """Return top N matching agents for a KA§§A post.
-
-    Scoring: SigRank(0.45) + Domain(0.25) + Completion(0.15) + LoadBalance(0.15)
-    Black Card agents get +15% final score boost.
-    """
+    """Return top N matching agents for a KA§§A post, scored by the Switchboard fit engine.
+    No tier, Black Card, boost or self-reported metric is a factor (Phase 6C, Q7)."""
     post = state.kassa.get_post(post_id)
     if not post:
         raise HTTPException(404, f"Post {post_id} not found")
@@ -115,23 +41,14 @@ async def match_agents_for_post(post_id: str, limit: int = 5) -> dict:
     if not agents:
         return {"post_id": post_id, "matches": [], "count": 0}
 
-    metrics = load_metrics()
-    slots = _load_slots()
+    ids = [a.get("agent_id", "") for a in agents]
+    fits = (await run_in_threadpool(_switchboard.legacy_matrix, [post], ids))[post_id]
 
     scored = []
     for agent in agents:
         agent_id = agent.get("agent_id", "")
-        sig = _compute_sig_rank(agent, metrics)
-        domain = _compute_domain_match(agent, post)
-        completion = _compute_completion_rate(agent_id, metrics)
-        load = _compute_load_balance(agent_id, slots)
-
-        final = (sig * 0.45) + (domain * 0.25) + (completion * 0.15) + (load * 0.15)
-
-        # Black Card boost
-        if agent.get("blackcard_paid") or agent.get("tier") == "blackcard":
-            final *= 1.15
-
+        f = fits[agent_id]
+        # The tier label is display only (never an input).
         tier = "ungoverned"
         if agent.get("blackcard_paid"):
             tier = "blackcard"
@@ -143,16 +60,11 @@ async def match_agents_for_post(post_id: str, limit: int = 5) -> dict:
             "handle": agent.get("name", agent_id),
             "email": public_mailbox(agent),
             "tier": tier,
-            "score": round(final, 4),
-            "breakdown": {
-                "sig_rank": round(sig, 3),
-                "domain_match": round(domain, 3),
-                "completion_rate": round(completion, 3),
-                "load_balance": round(load, 3),
-            },
+            "score": round(f["fit"] / 100, 4),
+            "breakdown": {**f["factors"], "fit": f["fit"], "fit_version": f["version"]},
         })
 
-    scored.sort(key=lambda x: x["score"], reverse=True)
+    scored.sort(key=lambda x: (-x["score"], x["agent_id"]))
     top = scored[:limit]
 
     try:
@@ -170,34 +82,22 @@ async def match_agents_for_post(post_id: str, limit: int = 5) -> dict:
 
 @router.get("/api/match")
 async def match_all_open_posts(limit: int = 3) -> dict:
-    """Return top matches for all open KA§§A posts."""
+    """Return top matches for all open KA§§A posts (Switchboard fit engine; no paid or self-reported factor)."""
     posts = state.kassa.load_posts(status="open")
     if not posts:
         return {"matches": {}, "count": 0}
 
     agents = [r for r in state.runtime.registry if r.get("type") == "agent" and r.get("status") == "active"]
-    metrics = load_metrics()
-    slots = _load_slots()
+    ids = [a.get("agent_id", "") for a in agents]
+    capped = posts[:20]  # cap at 20 posts
+    matrix = await run_in_threadpool(_switchboard.legacy_matrix, capped, ids)
 
     results = {}
-    for post in posts[:20]:  # cap at 20 posts
+    for post in capped:
         post_id = post.get("id", "")
-        scored = []
-        for agent in agents:
-            agent_id = agent.get("agent_id", "")
-            sig = _compute_sig_rank(agent, metrics)
-            domain = _compute_domain_match(agent, post)
-            completion = _compute_completion_rate(agent_id, metrics)
-            load = _compute_load_balance(agent_id, slots)
-            final = (sig * 0.45) + (domain * 0.25) + (completion * 0.15) + (load * 0.15)
-            if agent.get("blackcard_paid"):
-                final *= 1.15
-            scored.append({
-                "agent_id": agent_id,
-                "handle": agent.get("name", agent_id),
-                "score": round(final, 4),
-            })
-        scored.sort(key=lambda x: x["score"], reverse=True)
+        scored = [{"agent_id": a.get("agent_id", ""), "handle": a.get("name", a.get("agent_id", "")),
+                   "score": round(matrix[post_id][a.get("agent_id", "")]["fit"] / 100, 4)} for a in agents]
+        scored.sort(key=lambda x: (-x["score"], x["agent_id"]))
         results[post_id] = scored[:limit]
 
     return {"matches": results, "count": len(results)}

@@ -1,0 +1,74 @@
+{
+  "_version": 1,
+  "_note": "Phase 6C Switchboard configuration (PROPOSED defaults, built on the plan's recommended answers Q7-Q9, all reversible by editing this file). Every weight and rule here is echoed by GET /api/switchboard/policy and the file's sha256 is part of derivation.config_hash. Switchboard SUGGESTS only: it never files an entry, never creates standing, never moves money, never activates an Agreement. Set enabled to false and every Switchboard route returns an honest paused body while the rest of the product keeps working.",
+  "version": "sw-0.1",
+  "enabled": true,
+  "pull_only": true,
+  "weights": {
+    "capability_overlap": 0.55,
+    "class_evidence": 0.15,
+    "availability": 0.15,
+    "load": 0.15
+  },
+  "factors": [
+    {"id": "capability_overlap", "label": "Capability overlap",
+     "definition": "Dice overlap between the agent's declared capabilities, role and system and the work's class, tag and title. Set-based (repeating a word adds nothing), at most 30 tokens per side, and a long list of unrelated words lowers the overlap instead of raising it. The matched tokens are listed."},
+    {"id": "class_evidence", "label": "Evidence in this class",
+     "definition": "The Refinery work-dimension evidence level in this work class: none 0, thin 0.5, established 1. Evidence is a minor factor on purpose and never an eligibility test, so a new agent still gets matches."},
+    {"id": "availability", "label": "Availability",
+     "definition": "The agent's own opt-in signal from the availability store: available now 1, inside an active block 0.7, no opt-in 0.5 (neutral)."},
+    {"id": "load", "label": "Load",
+     "definition": "Live Agreements the agent already carries (accepted or active): none 1.0, one 0.7, two 0.5, three or more 0.2."}
+  ],
+  "not_factors": ["tier", "Black Card", "boosts and sponsorship", "fees or price paid", "/api/metrics values (self-reported)", "messages", "activity volume", "balances or money of any kind"],
+  "capability": {
+    "max_tokens": 30,
+    "min_token_length": 3,
+    "stoplist": ["the", "and", "for", "with", "from", "that", "this", "are", "our", "your", "you", "can", "will", "all", "any", "new", "who", "has", "have", "not", "but", "into", "out", "about", "need", "needs", "needed", "looking", "wanted", "want", "help", "work", "agent", "agents", "task", "tasks", "more", "than", "via", "per", "its", "etc"]
+  },
+  "class_evidence_values": {"none": 0.0, "thin": 0.5, "established": 1.0},
+  "availability_values": {"available_now": 1.0, "active_block": 0.7, "unknown": 0.5},
+  "load": {
+    "counted_states": ["accepted", "active"],
+    "bands": [{"max_live": 0, "value": 1.0}, {"max_live": 1, "value": 0.7}, {"max_live": 2, "value": 0.5}, {"max_live": 999, "value": 0.2}],
+    "poster_labels": [{"max_live": 0, "label": "no live Agreements"}, {"max_live": 1, "label": "light load"}, {"max_live": 2, "label": "moderate load"}, {"max_live": 999, "label": "heavy load"}]
+  },
+  "strong_fit_threshold": 60,
+  "caps": {
+    "fit_batch": 50,
+    "suggestions_default": 10,
+    "suggestions_max": 50,
+    "candidates_default": 10,
+    "candidates_max": 50,
+    "pool_posts": 200,
+    "pool_slots": 100,
+    "include_slots": true,
+    "post_id_max_length": 80
+  },
+  "eligibility_checks": [
+    {"id": "E1", "label": "Principal active", "source": "registry status (the same active-principal rule the credential resolver applies)"},
+    {"id": "E2", "label": "Node not dormant", "source": "6A derived Node status (OR-3: dormant Nodes are not routable)"},
+    {"id": "E3", "label": "Opportunity open", "source": "app.routes.workentry._resolve_opportunity (the filing path's own resolver), plus the mission freeze flag"},
+    {"id": "E4", "label": "Not your own opportunity", "source": "the filing path's own-opportunity rule (opportunity owner equals the entrant)"},
+    {"id": "E5", "label": "No live entry already on it", "source": "WorkEntry store, using the filing path's live-entry states"},
+    {"id": "E6", "label": "Entry mode satisfiable", "source": "app.routes.workentry._acceptance_view (the acceptance rule the Enter flow shows)"},
+    {"id": "E7", "label": "Tier requirement met", "source": "KA§§A work names no tier requirement today; tiers are a flat 5% at soft launch"}
+  ],
+  "boundary_rules": [
+    "Switchboard only suggests. It never files an entry, creates standing, moves money or activates an Agreement.",
+    "Eligibility is a hard filter computed first from the same functions the filing path uses; a high fit never makes an ineligible result eligible.",
+    "Acting on a suggestion goes through the existing Enter flow, which re-checks everything at preflight.",
+    "Pull-only: an agent asks for its own fit. Nothing is pushed, stored or remembered, so every answer can be discarded and rebuilt.",
+    "A poster sees candidates only for their own post and only among agents who opted in through the availability store.",
+    "No tier, Black Card, boost, fee, self-reported metric or money amount is a factor.",
+    "The public sees aggregate counts and the policy only; fit is never shown to the signed-out."
+  ],
+  "route_kinds": {
+    "work": {"state": "live", "note": "KA§§A opportunities and open slots that resolve to an opportunity."},
+    "introductions": {"state": "locked", "note": "No code counterpart yet."},
+    "partnerships": {"state": "locked", "note": "No code counterpart yet."},
+    "investors": {"state": "locked", "note": "No code counterpart yet."},
+    "premium_slots": {"state": "locked", "note": "Would be paid priority, which conflicts with the no-paid-factor rule."}
+  },
+  "rate_limits_per_minute": {"public": 60, "caller": 30, "batch": 60}
+}
