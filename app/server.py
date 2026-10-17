@@ -575,6 +575,10 @@ def create_app(root: Path | None = None) -> FastAPI:
     app.include_router(escrow_router)
     app.include_router(derived_router)
 
+    # Phase 6B: read-only derived Refinery (GET only; see app/derived/refinery.py)
+    from app.routes.refinery import router as refinery_router
+    app.include_router(refinery_router)
+
     from app.routes.advisory import router as advisory_router
     app.include_router(advisory_router)
 
