@@ -15,6 +15,13 @@ from pathlib import Path
 NOW = datetime(2026, 10, 17, 12, 0, tzinfo=UTC)
 
 
+def _default_ip(aid: str) -> str:
+    """Stable, distinct-per-agent signup IP. (builtin hash() is salted per process, so two agents
+    could collide on one IP and be treated as one operator: a flaky fixture, not a rule.)"""
+    d = hashlib.sha256(aid.encode()).digest()
+    return f"198.51.{d[0]}.{d[1] % 250 + 1}"
+
+
 class World:
     def __init__(self, tmp: Path, monkeypatch):
         from app import seeds as seeds_mod
@@ -57,7 +64,7 @@ class World:
             "email": f"{aid}@signomy.xyz", "provisioned": (provisioned or NOW - timedelta(days=60)).isoformat(),
             "last_seen": (last_seen or NOW - timedelta(days=1)).isoformat(),
             "operator_contact": contact if contact is not None else f"{aid}-op@example.invalid",
-            "signup_ip": ip if ip is not None else f"198.51.100.{abs(hash(aid)) % 250}",
+            "signup_ip": ip if ip is not None else _default_ip(aid),
             "key_hash": hashlib.sha256(aid.encode()).hexdigest(),
         })
         return aid
