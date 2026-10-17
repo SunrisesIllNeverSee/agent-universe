@@ -79,7 +79,9 @@ window.SIGNOMY_APP = (function () {
     comms:    { mod: 'SIGNOMY_COMMS', label: 'Comms', own: ['/forums'], keys: ['view', 'thread', 'msg', 'cat'] },
     civitas:  { mod: 'SIGNOMY_CIVITAS', label: 'Civitas', own: ['/meetings', '/governance'], keys: ['view', 'meeting', 'motion', 'doc'] },
     economy:  { mod: 'SIGNOMY_ECONOMY', label: 'Economy', own: ['/economics', '/treasury'], keys: ['view', 'filter', 'txn'] },
-    rank:     { mod: 'SIGNOMY_RANK', label: 'Rank', own: ['/refinery', '/switchboard'], keys: ['view', 'dim', 'node', 'sug', 'for'] }
+    rank:     { mod: 'SIGNOMY_RANK', label: 'Rank', own: ['/refinery', '/switchboard'], keys: ['view', 'dim', 'node', 'sug', 'for'] },
+    // World (◎): the work hex map. The classic /kingdoms districts map stays hosted under Home; the classic 3D hub stays at /world.
+    world:    { mod: 'SIGNOMY_WORLD', label: 'World', own: ['/world'], keys: ['view', 'sel', 'node'] }
   };
   function nativeFor(path) {
     var k = Object.keys(NATIVE).filter(function (id) { return NATIVE[id].own.indexOf(path) !== -1; })[0];
