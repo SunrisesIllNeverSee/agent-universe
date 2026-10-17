@@ -209,9 +209,14 @@ window.SIGNOMY_WORLD = (function () {
 
   // ── derived index ─────────────────────────────────────────────────────────
   function indexMap() {
+    try { indexMapUnsafe(); } catch (e) { if (window.console) console.error('World map payload not understood', e); W.map = null; W.M = null; }
+  }
+  function indexMapUnsafe() {
     var m = W.map;
     if (!m) { W.M = null; return; }
     var M = { tiles: [], byId: {}, byRC: {}, dist: {}, order: [], maxSeeds: 0, maxAgents: 1, byRoute: {} };
+    m.districts = m.districts.filter(function (d) { return d && typeof d.id === 'string' && SAFE_ID.test(d.id) && d.label; });
+    m.tiles = m.tiles.filter(function (t) { return t && typeof t.id === 'string' && SAFE_ID.test(t.id) && t.hex && isNum(t.hex.col) && isNum(t.hex.row); });
     m.districts.forEach(function (d) {
       M.dist[d.id] = d; d._tiles = []; M.order.push(d.id);
       var s = d.layers && d.layers.seeds && d.layers.seeds.secondary_seeds;
@@ -319,9 +324,9 @@ window.SIGNOMY_WORLD = (function () {
     S.gPlane = el('g', { 'pointer-events': 'none' }, S.world);
     S.gTiles = el('g', { id: 'wd-tiles' }, S.world);
     S.gMesh = el('g', { 'pointer-events': 'none' }, S.world);
+    S.gLab = el('g', { id: 'wd-labels' }, S.world);      // under the work markers, so a marker is always the first thing a click finds
     S.gWork = el('g', { id: 'wd-work' }, S.world);
     S.gTL = el('g', { 'pointer-events': 'none' }, S.world);
-    S.gLab = el('g', { id: 'wd-labels' }, S.world);
     S.gSel = el('g', { 'pointer-events': 'none' }, S.world);
     S.gHov = el('g', { 'pointer-events': 'none' }, S.world);
     stage.appendChild(svg);
@@ -387,7 +392,7 @@ window.SIGNOMY_WORLD = (function () {
     lin('wd-plane', [[0, '#0d1712', 1], [1, '#060a08', 1]], '0', '0', '0', '1');
     ['G', 'B', 'O', 'P'].forEach(function (k) {
       var c = { G: ['#ffe2a0', '#C7A35A'], B: ['#d6e8ff', '#5F95D0'], O: ['#ffe2bd', '#D0924F'], P: ['#e3f6e8', '#6FA580'] }[k];
-      lin('wd-bm' + k, [[0, c[0], 0.9], [0.25, c[1], 0.4], [1, c[1], 0]], '0', '1', '0', '0');
+      lin('wd-bm' + k, [[0, c[0], 0.9], [0.3, c[1], 0.5], [1, c[1], 0.12]], '0', '1', '0', '0');
     });
     var pat = el('pattern', { id: 'wd-hatch', width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
     el('line', { x1: 0, y1: 0, x2: 0, y2: 7, stroke: '#B79D8A', 'stroke-width': 1.1, 'stroke-opacity': 0.42 }, pat);
@@ -603,16 +608,17 @@ window.SIGNOMY_WORLD = (function () {
     items.forEach(function (w) { if (w.tile) (by[w.tile] = by[w.tile] || []).push(w); });
     Object.keys(by).forEach(function (tid) {
       var t = W.M.byId[tid], list = by[tid], lift = tileLift(t);
-      var bh = (LANDMARK[t.surface] ? 28 : 12) + (t.status === 'live' ? 0 : -4);
+      var bh = t._bh || 8;
       var vis = list.slice(0, 5), more = list.length - vis.length;
       var layerOn = function (w) { return w.kind === 'mission' ? W.layers.missions : W.layers.market; };
       vis.forEach(function (w, j) {
         if (!layerOn(w)) return;
         var c = markerColors(w), ox = (j - (vis.length - 1) / 2) * 11, px = t.x + ox, py = t.y - lift;
         var g = el('g', { 'class': 'wd-mk', 'data-work': w.id, tabindex: '-1' }, S.gWork);
-        var bhh = 36 + (w.kind === 'mission' ? 14 + 5 * Math.min(4, (w.slots && w.slots.open) || 0) : 8) + (j % 2) * 6;
+        var bhh = bh + 14 + (w.kind === 'mission' ? 8 + 3 * Math.min(4, (w.slots && w.slots.open) || 0) : 4) + (j % 2) * 7;
         var key = c.col === '#5F95D0' ? 'B' : c.col === '#C7A35A' ? 'G' : c.col === '#D0924F' ? 'O' : 'P';
         el('rect', { x: px - 2.6, y: py - bhh, width: 5.2, height: bhh, fill: 'url(#wd-bm' + key + ')', 'class': 'wd-beam', 'pointer-events': 'none', style: 'animation-delay:' + (-(j * 0.8 + t.col * 0.3)).toFixed(1) + 's' }, g);
+        el('line', { x1: px, y1: py, x2: px, y2: py - bhh, stroke: c.hi, 'stroke-width': 0.9, 'stroke-opacity': 0.55, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }, g);
         el('ellipse', { cx: px, cy: py, rx: 9, ry: 9 * SQ, fill: 'none', stroke: c.hi, 'stroke-width': 1, 'class': 'wd-pulse', 'pointer-events': 'none', style: 'animation-delay:' + (-(t.col + t.row + j) * 0.4).toFixed(1) + 's' }, g);
         if (w.kind === 'mission') el('path', { d: 'M' + px + ',' + (py - bhh - 8) + ' l5.5,7 l-5.5,7 l-5.5,-7z', fill: c.col, stroke: c.hi, 'stroke-width': 0.9 }, g);
         else el('circle', { cx: px, cy: py - bhh - 3, r: 4.6, fill: c.col, stroke: c.hi, 'stroke-width': 0.9 }, g);
@@ -1088,6 +1094,11 @@ window.SIGNOMY_WORLD = (function () {
     var S = W.S, msg = S.msg; clear(msg);
     W.stage.classList.toggle('wd-nomap', !(W.map && W.M));
     if (W.map === undefined) { msg.style.display = 'flex'; msg.appendChild(h('div', { 'class': 'skel', style: 'width:min(420px,80%);height:160px' })); return; }
+    if (W.sceneErr) {
+      msg.style.display = 'flex';
+      msg.appendChild(empty('The map could not be drawn', 'The data was read but the scene failed to build. The Districts and Work views list the same things as text.', 'Open Districts', function () { setView('districts'); }));
+      return;
+    }
     if (W.map === null || !W.M) {
       msg.style.display = 'flex';
       msg.appendChild(empty('The World map could not be read', 'The map comes from the derived world projection. Nothing is drawn from sample data.', 'Try again', function () { W.map = undefined; updateStageState(); loadMap(); }));
@@ -1470,7 +1481,7 @@ window.SIGNOMY_WORLD = (function () {
 
   function onData() {
     if (!W.ctx || !W.ctx.active) return;
-    if (W.M && W.S) buildScene();
+    if (W.M && W.S) { try { buildScene(); W.sceneErr = false; } catch (e) { W.sceneErr = true; if (window.console) console.error('World scene failed', e); updateStageState(); } }
     if (W.M) selectionLoads();
     renderAll();
   }
