@@ -86,15 +86,17 @@ def graph(snap: EvidenceSnapshot) -> Graph:
 
 # ── nodes ────────────────────────────────────────────────────────────────────
 
-def _independent_outcomes(snap: EvidenceSnapshot, agent_id: str) -> int:
-    """Completed Agreements with a counterparty other than the node itself; operator-assigned
-    (force_assign) work is not independent acceptance (rule R7)."""
-    n = 0
+def _independent_outcomes(snap: EvidenceSnapshot) -> Counter:
+    """Per agent: completed Agreements with a counterparty other than the node itself; operator-assigned
+    (force_assign) work is not independent acceptance (rule R7). One pass over the Agreements."""
+    n: Counter = Counter()
     for a in snap.agreements:
         if a["state"] != "completed" or a.get("origin") == "force_assign":
             continue
-        if agent_id in (a.get("entrant"), a.get("owner")) and a.get("entrant") != a.get("owner"):
-            n += 1
+        e, o = a.get("entrant"), a.get("owner")
+        if e and o and e != o:
+            n[e] += 1
+            n[o] += 1
     return n
 
 
@@ -103,6 +105,7 @@ def _build_nodes(snap: EvidenceSnapshot, cfg: dict) -> dict[str, dict]:
     dormant_after = timedelta(days=int(cfg.get("node_dormant_after_days", 30)))
     need_outcomes = int(cfg.get("provisional_until_independent_outcomes", 1))
     out: dict[str, dict] = {}
+    outcomes = _independent_outcomes(snap)
     for agent_id in sorted(snap.agents):
         reg = snap.agents[agent_id]
         if reg.get("status") in ("pending", "rejected"):
@@ -118,7 +121,7 @@ def _build_nodes(snap: EvidenceSnapshot, cfg: dict) -> dict[str, dict]:
         last_activity = _max_iso([last_secondary, last_seen])
         created_at = (root or {}).get("created_at") or reg.get("provisioned") or None
         reasons: list[str] = []
-        indep = _independent_outcomes(snap, agent_id)
+        indep = outcomes[agent_id]
         if reg.get("status") in ("suspended", "decommissioned"):
             status = "inactive"
             reasons.append(f"inactive:registry_{reg.get('status')}")
