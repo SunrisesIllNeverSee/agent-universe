@@ -76,7 +76,8 @@ window.SIGNOMY_APP = (function () {
     kassa:    { mod: 'SIGNOMY_FINDWORK', label: 'Find Work', own: ['/kassa'], keys: ['tab', 'post'] },
     missions: { mod: 'SIGNOMY_MISSIONS', label: 'Mission Control', own: ['/missions'], keys: ['mission', 'slot', 'view'] },
     command:  { mod: 'SIGNOMY_COMMAND', label: 'Hub', own: ['/command'], keys: ['mission', 'panel'] },
-    comms:    { mod: 'SIGNOMY_COMMS', label: 'Comms', own: ['/forums'], keys: ['view', 'thread', 'msg', 'cat'] }
+    comms:    { mod: 'SIGNOMY_COMMS', label: 'Comms', own: ['/forums'], keys: ['view', 'thread', 'msg', 'cat'] },
+    civitas:  { mod: 'SIGNOMY_CIVITAS', label: 'Civitas', own: ['/meetings', '/governance'], keys: ['view', 'meeting', 'motion', 'doc'] }
   };
   function nativeFor(path) {
     var k = Object.keys(NATIVE).filter(function (id) { return NATIVE[id].own.indexOf(path) !== -1; })[0];
@@ -517,7 +518,7 @@ window.SIGNOMY_APP = (function () {
     document.body.classList.remove('side-open', 'insp-open');
     $('side-toggle').setAttribute('aria-expanded', 'false');
     markRail();
-    document.body.setAttribute('data-theme', mode.id === 'command' ? 'command' : 'default');
+    document.body.setAttribute('data-theme', mode.id === 'command' || mode.id === 'civitas' ? mode.id : 'default');
     deactivateAll(NATIVE[mode.id] && !route ? mode.id : null);
     if (NATIVE[mode.id] && !route) {
       var nat = NATIVE[mode.id];

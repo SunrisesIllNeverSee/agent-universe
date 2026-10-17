@@ -411,7 +411,7 @@ window.SIGNOMY_COMMS = (function () {
   function renderMission(body) {
     head(body, 'Mission channels', 'Team comms inside a mission',
       'Each mission has one channel for its team: the owner, slot holders, entrants with an accepted Agreement and formation members. Only they (and the operator) can read it; the server checks your credential on every read.');
-    body.appendChild(sysLine([sysTag('per mission'), sysTag('team only · your credential', 'green'), sysTag('≠ Town Hall')]));
+    body.appendChild(sysLine([sysTag('per mission'), sysTag('team only · your credential', 'g'), sysTag('≠ Town Hall')]));
     var all = C.missions;
     if (all === undefined || all === null) {
       body.appendChild(h('p', { 'class': 'side-note', text: all === undefined ? 'Reading missions…' : 'The mission board could not be read.' }));

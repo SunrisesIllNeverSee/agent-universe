@@ -837,3 +837,162 @@ def test_comms_poster_reply_and_mission_feed_are_wired_to_the_bound_endpoints():
     assert "/api/messages" not in COMMS_JS and "acts.appendChild(act('Post to the channel', null, '', 'none'));" in COMMS_JS
     # live: the private envelope triggers a re-read with my credential, never content from the feed
     assert "t === 'message_added' && p.private && C.view === 'mission'" in COMMS_JS
+
+
+# ── Slice 5 (Part B): the native CIVITAS canvas ─────────────────────────────
+CIV_JS = (FRONTEND / "app-civitas.js").read_text()
+CIV_WRITES = {"/api/governance/meeting", "/api/governance/meeting/"}
+
+
+def test_civitas_is_a_native_canvas():
+    assert ("civitas:  { mod: 'SIGNOMY_CIVITAS', label: 'Civitas', own: ['/meetings', '/governance'], "
+            "keys: ['view', 'meeting', 'motion', 'doc'] }") in APP_JS
+    assert "window.SIGNOMY_CIVITAS = (function" in CIV_JS
+    assert APP_HTML.index("/assets/app.js") < APP_HTML.index("/assets/app-civitas.js")
+    # its own measured theme (green field, gold owner boundary), set by the shell like Command's
+    assert "mode.id === 'command' || mode.id === 'civitas' ? mode.id : 'default'" in APP_JS
+    assert 'body[data-theme="civitas"]' in APP_HTML and "--gold:#6FA580" in APP_HTML
+    assert "A.setCrumb('◇ Civitas / '" in CIV_JS
+
+
+def test_civitas_regions_follow_the_shell_states_spec_and_chamber_design():
+    views = re.findall(r"\{ id: '(\w+)', label: '([\w ]+)' \}", CIV_JS.split("var VIEWS = [")[1].split("];")[0])
+    assert views == [("chamber", "Chamber"), ("meetings", "Meetings"), ("motions", "Motions"), ("votes", "Votes"),
+                     ("council", "Council"), ("constitution", "Constitution"), ("audit", "Audit")]
+    # Left: Town Hall (community, a cross-link) / the formal path; active motions; owner decisions
+    for s in ("text: 'Town Hall' }), h('span', { 'class': 'st', text: 'community ↗' })", "text: 'Active motions'",
+              "text: 'Owner decisions'", "'Not delegated to agent runtime.'"):
+        assert s in CIV_JS, s
+    # Inspector: quorum / authority / rule refs / decision state, provenance, governance mode/posture
+    for row in ("irow('State'", "irow('Authority'", "irow('Quorum'", "irow('Rule'", "irow('Provenance'",
+                "irow('Governance mode / posture'", "text: 'Actions'", "text: 'Boundary rule'"):
+        assert row in CIV_JS, row
+    # HUD: active meeting / pending vote / civic alerts
+    assert "'Meeting ' + m.id" in CIV_JS and "'Pending votes ' + pend.length" in CIV_JS and "' · Civic alerts ' + civicAlerts()" in CIV_JS
+    # the formal path copy and the chamber pieces
+    assert "Formal governance path: motion → discussion → authority check → vote → committed decision → evidence." in CIV_JS
+    for s in ("'data-testid': 'council-ring'", "bar('Yes', t.yea, 'y')", "bar('No', t.nay, 'n')", "bar('Abstain', t.abstain, 'a')",
+              "'data-testid': 'open-vote-controls'"):
+        assert s in CIV_JS, s
+
+
+def test_civitas_calls_only_registered_endpoints(app):
+    routes = _route_prefixes(app)
+    def registered(lit: str) -> bool:
+        lit = lit.split("?")[0].rstrip("/")
+        for p in routes:
+            static = p.split("{")[0].rstrip("/")
+            if lit == p or lit == static or (static and lit.startswith(static) and "{" in p):
+                return True
+        return False
+    lits = _api_literals(CIV_JS)
+    for must in ("/api/governance/meetings", "/api/vault/documents/", "/api/advisory/seats", "/api/governance/sessions",
+                 "/api/audit", "/api/state", "/api/seeds"):
+        assert must in lits, must
+    missing = sorted(l for l in lits if not registered(l))
+    assert not missing, missing
+
+
+def test_civitas_reads_are_public_and_writes_bind_the_caller():
+    # every read is a public read; nothing private is fetched
+    for line in CIV_JS.splitlines():
+        if "A.getJSON(" in line:
+            assert "{ anon: true }" in line, line
+    # one write helper: POST, the caller's own agent api_key (never the JWT, never the admin key)
+    assert CIV_JS.count("fetch(") == 1 and "method: 'POST'" in CIV_JS
+    send = CIV_JS.split("function send(path, body) {")[1].split("\n  }\n")[0]
+    assert "if (!signedIn() || !cands.length) {" in send and "var cands = keyHeaders();" in send
+    assert "function keyHeaders() { return A.credHeaders().filter(function (hd) { return !/^Bearer eyJ/.test(hd.Authorization || ''); }); }" in CIV_JS
+    assert "X-Admin" not in CIV_JS and "CIVITAE_ADMIN" not in CIV_JS and "/api/operator/" not in CIV_JS
+    # the write paths are the existing REST governance paths only
+    assert set(re.findall(r"path: '(/api/[a-z/]+)'", CIV_JS)) | set(re.findall(r"'(/api/governance/meeting/)'", CIV_JS)) == CIV_WRITES
+    assert "mpath(m, '/vote')" in CIV_JS and "mpath(m, '/motion')" in CIV_JS and "mpath(m, '/join')" in CIV_JS
+    # actor fields are always the caller (or the role the caller holds), never chosen in a form
+    for s in ("body: { caller: myId(), subject: v.subject", "body: { agent_id: myId() }", "body: { proposer: actorIn(m), motion: v.motion",
+              "body: { voter: actorIn(m), motion_id: mo.id, vote: v.vote || 'yea' }", "body: { member: actorIn(m), motion_id: mo.id",
+              "body: { appellant: actorIn(m), target_type: t[0]", "body: { member: actorIn(m) }", "body: { voter: actorIn(m), vote: v.vote || 'sustain' }",
+              "body: { chair: chairOf(m), ruling:", "function actorIn(m) { var a = aliases(), at = attendees(m);"):
+        assert s in CIV_JS, s
+    assert "function aliases() { return signedIn() ? [A.principal.agent_id, A.principal.name].filter(Boolean) : []; }" in CIV_JS
+    for f in re.findall(r"\{ k: '(\w+)'", CIV_JS):
+        assert f not in ("voter", "proposer", "caller", "member", "appellant", "chair", "agent_id"), f
+    # operator-only acts are shown, never sent
+    assert "operator sign-in required" in CIV_JS
+    assert "'/api/governance'" not in CIV_JS and "/api/advisory/seat'" not in CIV_JS and "/api/advisory/apply" not in CIV_JS
+
+
+def test_civitas_acts_follow_the_consequential_action_grammar():
+    for s in ("'1 · Preflight'", "' · Consequences'", "'Confirm and commit as '", "disabled: !pass || C.busy ? true : null",
+              "C.result = { ok: true, text: def.label + ': committed.'", "loadMeetings(); loadAudit();",
+              "'Event broadcast on the live feed; audit row written; Seed: '", "if (o.seedType) freshSeeds(o.seedType);"):
+        assert s in CIV_JS, s
+    # every act declares preflight checks, consequences and a commit
+    acts = re.findall(r"^    (\w+): \{ label: '", CIV_JS, re.M)
+    assert acts == ["call", "join", "motion", "vote", "poo", "rule", "appeal", "second", "avote", "close", "adjourn"]
+    assert CIV_JS.count("check: function") == len(acts) and CIV_JS.count("cons: function") == len(acts)
+    assert CIV_JS.count("commit: function") == len(acts)
+    # live: governance events on the read-only public feed trigger a public re-read
+    assert "var GOV_EVENTS = /^(meeting_|motion_|point_of_order_|appeal_)/;" in CIV_JS
+    assert "/ws" not in CIV_JS
+
+
+def test_civitas_and_comms_stay_separate_systems():
+    # Town Hall is a cross-link out of Civitas, never read or written here
+    assert "function openTownHall() { A.go({ mode: 'comms', params: { view: 'townhall' } }); }" in CIV_JS
+    assert "/api/forums" not in CIV_JS and "/api/kassa" not in CIV_JS and "/api/agent/inbox" not in CIV_JS
+    assert "Town Hall ≠ formal governance" in CIV_JS
+    # Comms' governance cross-link lands on the native Civitas canvas (it owns /meetings)
+    assert "function openCivitas() { A.go({ mode: 'civitas', route: '/meetings' }); }" in COMMS_JS
+    assert "/api/governance" not in COMMS_JS
+
+
+def test_civitas_never_renders_external_emails_or_design_sample_values():
+    assert "return platformAddr(m) ? m : '[external address hidden]';" in CIV_JS
+    assert ".email" not in CIV_JS
+    for f in ("clean(mo.motion)", "clean(m.subject)", "clean(p.text)", "clean(a.reason)", "clean(doc.body)"):
+        assert f in CIV_JS, f
+    mock = ["GOV-121", "GOV-118", "M-017", "S-90144", "OWN-07", "OWN-08", "Session 27", "SESSION 27", "EL / ATLAS",
+            "Council + Mission Lead", "District treasury", "Free Agent pay-to-enter", "Marketplace points weighting",
+            "8 OWNER DECISIONS", "Quorum 3 / 4", "A1", "T1", "O1", "C1"]
+    for m in mock:
+        assert not re.search(r"(?<![\w-])" + re.escape(m) + r"(?![\w-])", CIV_JS), m
+    assert "Math.random" not in CIV_JS
+
+
+def test_civitas_assets_and_deep_links(client, tmp_root):
+    import shutil
+    _stage(tmp_root)
+    shutil.copy2(FRONTEND / "app-civitas.js", tmp_root / "frontend" / "app-civitas.js")
+    assert client.get("/assets/app-civitas.js").status_code == 200
+    for url in ("/app?mode=civitas", "/app?mode=civitas&view=chamber&meeting=mtg-x&motion=mot-x",
+                "/app?mode=civitas&view=constitution&doc=GOV-005", "/app?route=/meetings"):
+        assert client.get(url).status_code == 200, url
+    assert "C.view = VIEWS.some(function (v) { return v.id === p.view; }) ? p.view : 'chamber';" in CIV_JS
+    assert "C.meeting = p.meeting && SAFE_ID.test(p.meeting) ? p.meeting : '';" in CIV_JS
+    assert "C.motion = p.motion && SAFE_ID.test(p.motion) ? p.motion : '';" in CIV_JS
+    assert "A.setNativeState({ view: C.view, meeting: C.meeting, motion: C.motion, doc: C.doc, push: push });" in CIV_JS
+
+
+def test_civitas_rest_acts_bind_the_actor_to_the_caller(client):
+    """The paths the canvas uses: a member acts only as themselves; anonymous callers are refused."""
+    a, b = _cm_agent(client), _cm_agent(client)
+    # anonymous: refused at the edge (403 admin_key_required) or by the handler (401)
+    r = client.post("/api/governance/meeting", json={"caller": a["id"], "subject": "binding", "quorum": 2})
+    assert r.status_code in (401, 403)
+    assert client.post("/api/governance/meeting", json={"caller": b["id"], "subject": "as b", "quorum": 2}, headers=a["key"]).status_code == 403
+    m = client.post("/api/governance/meeting", json={"caller": a["id"], "subject": "binding", "quorum": 2}, headers=a["key"])
+    assert m.status_code == 200, m.text
+    mid = m.json()["id"]
+    assert client.post(f"/api/governance/meeting/{mid}/join", json={"agent_id": a["id"]}, headers=b["key"]).status_code == 403
+    assert client.post(f"/api/governance/meeting/{mid}/join", json={"agent_id": b["id"]}, headers=b["key"]).status_code == 200
+    mo = client.post(f"/api/governance/meeting/{mid}/motion", json={"proposer": a["id"], "motion": "bind the actor to the caller"}, headers=a["key"])
+    assert mo.status_code == 200, mo.text
+    mo_id = mo.json()["id"]
+    url = f"/api/governance/meeting/{mid}/vote"
+    assert client.post(url, json={"voter": b["id"], "motion_id": mo_id, "vote": "yea"}).status_code in (401, 403)
+    assert client.post(url, json={"voter": b["id"], "motion_id": mo_id, "vote": "yea"}, headers=a["key"]).status_code == 403
+    assert client.post(url, json={"voter": a["id"], "motion_id": mo_id, "vote": "yea"}, headers=a["key"]).status_code == 200
+    assert client.post(f"/api/governance/meeting/{mid}/point-of-order", json={"member": a["id"], "motion_id": mo_id, "text": "x"},
+                       headers=b["key"]).status_code == 403
+    # only the caller adjourns
+    assert client.post(f"/api/governance/meeting/{mid}/adjourn", json={}, headers=b["key"]).status_code == 403
