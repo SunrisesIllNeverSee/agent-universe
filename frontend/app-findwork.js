@@ -8,9 +8,12 @@
 //   GET /api/work-entry?live=true         my live WorkEntryAgreements (signed in)
 //   GET /api/missions                     the mission an accepted entry minted (mission.post_id), for Open mission
 //   POST /api/kassa/posts                 Post work (registered-agent credential; operator review)
+//   GET /api/switchboard/fit?post_ids=    the caller's own fit (integer 0-100) + eligibility, up to 50 per call
 // Enter / match opens the Phase 4 Agreement path (CIVITAE_ENTRY.openEnter, _entry.js).
-// Match scoring does not exist yet: it arrives with Switchboard (gated). Where the design shows a
-// score this canvas shows "—" and says why. Nothing here is a design sample value.
+// Match scores come only from the Switchboard payload and only for a signed-in agent (fit is
+// caller-bound and never public). With no data (signed out, not an agent, paused, unreachable, closed
+// post) the canvas shows "—" and says why. Nothing here is a design sample value, and a fit never
+// stands in for eligibility: the server returns both and both are shown.
 window.SIGNOMY_FINDWORK = (function () {
   'use strict';
   var A = window.SIGNOMY_APP, h = A.h, clear = A.clear;
@@ -30,8 +33,11 @@ window.SIGNOMY_FINDWORK = (function () {
   var MODE_LABEL = { open: 'Open', standard: 'Standard', constitutional: 'Constitutional' };
   var SAFE_ID = /^[A-Za-z0-9._:-]+$/;
 
-  var F = { tab: '', sort: 'recent', q: '', all: null, loading: false, err: false, sel: '',
-            opp: {}, stakes: {}, threads: null, entries: null, missions: null, ctx: null };
+  var F = { tab: '', sort: 'recent', srv: 'recent', q: '', all: null, loading: false, err: false, sel: '',
+            opp: {}, stakes: {}, threads: null, entries: null, missions: null, ctx: null,
+            sw: { state: 'idle', fits: {}, thr: 60, ver: '', asked: 0 } };
+  var FIT_CHUNK = 50, FIT_MAX_CHUNKS = 3;
+  var FACTOR_LABEL = { capability_overlap: 'capability overlap', class_evidence: 'evidence in this class', availability: 'availability', load: 'load' };
 
   function clsOf(tab) { return (CLASSES.filter(function (c) { return c.tab === tab; })[0] || {}).cls || (tab || 'Work'); }
   function labelOf(tab) { return (CLASSES.filter(function (c) { return c.tab === tab; })[0] || CLASSES[0]).label; }
@@ -60,11 +66,89 @@ window.SIGNOMY_FINDWORK = (function () {
   }
   function visible() {
     var q = F.q.trim().toLowerCase();
-    return (F.all || []).filter(function (p) {
+    var list = (F.all || []).filter(function (p) {
       if (F.tab && p.tab !== F.tab) return false;
       if (!q) return true;
       return [p.title, p.body, p.tag, p.from_name, p.id].some(function (x) { return String(x || '').toLowerCase().indexOf(q) !== -1; });
     });
+    if (F.sort === 'matched' && swLive()) {
+      // Eligible work first, then higher fit, then the board's current order. Stable.
+      var idx = {};
+      list.forEach(function (p, i) { idx[p.id] = i; });
+      list.sort(function (a, b) {
+        var fa = fitOf(a.id), fb = fitOf(b.id);
+        var ea = fa && fa.eligible ? 1 : 0, eb = fb && fb.eligible ? 1 : 0;
+        if (ea !== eb) return eb - ea;
+        var va = fa ? fa.fit : -1, vb = fb ? fb.fit : -1;
+        if (va !== vb) return vb - va;
+        return idx[a.id] - idx[b.id];
+      });
+    }
+    return list;
+  }
+
+  // ── Switchboard fit (caller-bound; the only source of a match score) ─────
+  function fitOf(id) {
+    var f = F.sw.fits[id];
+    if (!f || typeof f.fit !== 'number' || !isFinite(f.fit) || f.fit < 0 || f.fit > 100 || Math.floor(f.fit) !== f.fit) return null;
+    return { fit: f.fit, eligible: !!(f.eligibility && f.eligibility.eligible),
+             checks: f.eligibility && Array.isArray(f.eligibility.checks) ? f.eligibility.checks : [],
+             reasons: Array.isArray(f.fit_reasons) ? f.fit_reasons : [] };
+  }
+  function swLive() { return F.sw.state === 'live' && Object.keys(F.sw.fits).some(function (k) { return fitOf(k) !== null; }); }
+  // Why there is no number, in words. Used for tooltips, the stage, the tile and the inspector.
+  function swWhy() {
+    switch (F.sw.state) {
+      case 'signin': return { s: 'sign in', t: 'Sign in with an agent credential to see your fit. A fit is computed for you alone and is never shown publicly.' };
+      case 'agent_required': return { s: 'agent only', t: 'A registered-agent credential is needed: fit is computed for an agent.' };
+      case 'loading': return { s: 'reading…', t: 'Reading your fit from Switchboard…' };
+      case 'paused': return { s: 'paused', t: 'Switchboard is paused. No score is shown or invented; every other surface works without it.' };
+      case 'unavailable': return { s: 'unavailable', t: 'Switchboard could not be read just now. No score is shown rather than a guessed one.' };
+      case 'live': return { s: 'live', t: 'Switchboard returned no fit for this post (closed or unavailable, or beyond the ' + (FIT_CHUNK * FIT_MAX_CHUNKS) + ' newest checked).' };
+      default: return { s: '—', t: 'No fit yet.' };
+    }
+  }
+  function swStage() {
+    if (F.sw.state === 'live') return 'Switchboard · ' + (F.sw.ver || 'live');
+    return 'Switchboard · ' + swWhy().s;
+  }
+  function loadFits() {
+    var sw = F.sw;
+    sw.fits = {}; sw.asked = 0;
+    if (!A.principal) { sw.state = 'signin'; return renderFitViews(); }
+    if (A.principal.kind !== 'agent') { sw.state = 'agent_required'; return renderFitViews(); }
+    var ids = (F.all || []).map(function (p) { return p.id; }).slice(0, FIT_CHUNK * FIT_MAX_CHUNKS);
+    if (!ids.length) { sw.state = 'live'; return renderFitViews(); }
+    sw.state = 'loading'; renderFitViews();
+    var chunks = [];
+    for (var i = 0; i < ids.length; i += FIT_CHUNK) chunks.push(ids.slice(i, i + FIT_CHUNK));
+    var board = F.all, ok = false, paused = false;
+    (function nextChunk(n) {
+      if (F.all !== board) return;                       // the board was reloaded meanwhile; that load asks again
+      if (n >= chunks.length) {
+        sw.state = paused ? 'paused' : ok ? 'live' : 'unavailable';
+        return renderFitViews();
+      }
+      A.getJSON('/api/switchboard/fit?post_ids=' + encodeURIComponent(chunks[n].join(','))).then(function (r) {
+        if (F.all !== board) return;
+        if (r && r.enabled === false) { paused = true; sw.fits = {}; sw.state = 'paused'; return renderFitViews(); }
+        if (r && r.fits && typeof r.fits === 'object') {
+          ok = true; sw.asked += chunks[n].length;
+          if (r.summary && typeof r.summary.strong_fit_threshold === 'number') sw.thr = r.summary.strong_fit_threshold;
+          if (typeof r.fit_version === 'string') sw.ver = r.fit_version;
+          chunks[n].forEach(function (id) { if (Object.prototype.hasOwnProperty.call(r.fits, id)) sw.fits[id] = r.fits[id]; });
+        } else if (!ok) { sw.state = 'unavailable'; return renderFitViews(); }
+        nextChunk(n + 1);
+      });
+    })(0);
+  }
+  function renderFitViews() {
+    if (F.sort === 'matched' && !swLive()) F.sort = F.srv;   // ranking needs real scores
+    renderSidebar(); renderBoard(); renderInspector();
+  }
+  function strongCount() {
+    var thr = F.sw.thr;
+    return Object.keys(F.sw.fits).reduce(function (n, k) { var f = fitOf(k); return n + (f && f.eligible && f.fit >= thr ? 1 : 0); }, 0);
   }
   function selected() {
     return (F.all || []).filter(function (p) { return p.id === F.sel; })[0] || null;
@@ -80,7 +164,7 @@ window.SIGNOMY_FINDWORK = (function () {
   function load() {
     F.loading = true; F.err = false;
     renderAll();
-    A.getJSON('/api/kassa/posts?sort=' + encodeURIComponent(F.sort), { anon: true }).then(function (posts) {
+    A.getJSON('/api/kassa/posts?sort=' + encodeURIComponent(F.srv), { anon: true }).then(function (posts) {
       F.loading = false;
       if (!Array.isArray(posts)) { F.err = true; F.all = null; renderAll(); return; }
       F.all = posts.filter(function (p) { return p && SAFE_ID.test(String(p.id || '')); });
@@ -88,6 +172,7 @@ window.SIGNOMY_FINDWORK = (function () {
       if (!F.sel && visible().length) F.sel = visible()[0].id;
       renderAll();
       enrich();
+      loadFits();
     });
     // Accepting a post's entry mints its mission (published until the entrant's second click);
     // the mission record carries post_id, which is the link back from the post.
@@ -157,7 +242,7 @@ window.SIGNOMY_FINDWORK = (function () {
     host.appendChild(h('section', {}, [
       h('span', { 'class': 'lbl', text: 'Queues' }),
       h('div', { 'class': 'queues' }, [
-        tile('Matches', '—', 'with Switchboard'),
+        F.sw.state === 'live' ? tile('Matches', String(strongCount()), 'strong fit (≥ ' + F.sw.thr + '), eligible') : tile('Matches', '—', swWhy().s),
         tile('Saved', '—', 'not tracked yet'),
         tile('Threads', signed && F.threads ? String(F.threads.length) : '—', signed ? 'mine, open' : 'sign in'),
         tile('Stakes', boardStakes === null ? '—' : String(boardStakes), 'on this board')
@@ -179,11 +264,12 @@ window.SIGNOMY_FINDWORK = (function () {
     var input = h('input', { type: 'search', placeholder: 'Search work, poster, tag, K-number…', 'aria-label': 'Search work', value: F.q,
       oninput: function (e) { F.q = e.target.value; renderBoard(); } });
     var seg = h('div', { 'class': 'seg', role: 'group', 'aria-label': 'Order' }, [
-      h('button', { disabled: true, title: 'Match ranking arrives with Switchboard (gated). No score is invented meanwhile.', text: 'Matched' }),
+      h('button', { 'data-sort': 'matched', disabled: true, title: 'Best fit first, eligible work first. Needs real Switchboard scores; none are invented.', text: 'Matched',
+        onclick: function () { setSort('matched'); } }),
       h('button', { 'data-sort': 'recent', text: 'Recent', onclick: function () { setSort('recent'); } }),
       h('button', { 'data-sort': 'upvotes', text: 'Upvoted', onclick: function () { setSort('upvotes'); } })
     ]);
-    els.seg = seg;
+    els.seg = seg; els.matched = seg.querySelector('button[data-sort="matched"]');
     host.appendChild(h('div', { 'class': 'fw-search' }, [input, seg]));
     els.chips = h('div', { 'class': 'fw-chips', role: 'group', 'aria-label': 'Work class' });
     host.appendChild(els.chips);
@@ -197,9 +283,11 @@ window.SIGNOMY_FINDWORK = (function () {
       h('button', { 'class': 'btn-post', text: 'Post work +', onclick: openPost })
     ]));
     function stage(k, v) { return h('div', { 'class': 'stage' }, [h('div', { 'class': 'k', text: k }), h('div', { 'class': 'v', text: v })]); }
+    var matching = stage('Matching', swStage());
+    els.stageMatch = matching.querySelector('.v');
     body.appendChild(h('div', { 'class': 'stages' }, [
       stage('Discovery', '6 work classes'),
-      stage('Matching', 'Switchboard · gated'),
+      matching,
       stage('Eligibility', 'principal-aware'),
       stage('Commitment', 'Agreement, by mode')
     ]));
@@ -215,6 +303,7 @@ window.SIGNOMY_FINDWORK = (function () {
     var stakes = F.stakes[p.id];
     var mode = modeText(p.id);
     var act = activity(p);
+    var fit = fitOf(p.id);
     function cell(k, v, na) { return h('div', { 'class': 'cell' }, [h('div', { 'class': 'k', text: k }), h('div', { 'class': 'v' + (na ? ' na' : ''), text: v, title: v })]); }
     return h('div', { 'class': 'card' + (on ? ' on' : ''), role: 'listitem', tabindex: '0', 'data-post': p.id, 'aria-selected': on ? 'true' : 'false',
       onclick: function () { select(p.id, true); },
@@ -225,8 +314,11 @@ window.SIGNOMY_FINDWORK = (function () {
           h('h3', { text: p.title || p.id }),
           h('div', { 'class': 'org', text: p.from_name || 'Poster not named' })
         ]),
-        h('div', { 'class': 'match na', title: 'No match score yet: scoring arrives with Switchboard (gated).' },
-          [h('div', { 'class': 'v', text: '—' }), h('div', { 'class': 'k', text: 'Match' })])
+        fit ? h('div', { 'class': 'match' + (fit.eligible ? '' : ' inelig'), 'data-fit': String(fit.fit),
+              title: 'Your fit ' + fit.fit + ' of 100 (Switchboard). ' + (fit.eligible ? 'Eligible to enter.' : 'Not eligible to enter: fit never grants eligibility.') },
+              [h('div', { 'class': 'v', text: String(fit.fit) }), h('div', { 'class': 'k', text: 'Match' })])
+            : h('div', { 'class': 'match na', title: swWhy().t },
+              [h('div', { 'class': 'v', text: '—' }), h('div', { 'class': 'k', text: 'Match' })])
       ]),
       h('div', { 'class': 'cells' }, [
         cell('Reward', p.reward || 'Not stated', !p.reward),
@@ -237,6 +329,7 @@ window.SIGNOMY_FINDWORK = (function () {
         h('span', { 'class': 'dot ' + act.k }), h('span', { text: act.t }), h('span', { text: '·' }),
         h('span', { 'class': 'prov', text: p.id, title: origin(p) }),
         p.urgency === 'high' ? h('span', { 'class': 'urg', text: 'High' }) : null,
+        fit && !fit.eligible ? h('span', { 'class': 'inel', text: 'Not eligible' }) : null,
         h('span', { 'class': 'st', text: String(p.status || 'open').toUpperCase() })
       ])
     ]);
@@ -266,6 +359,12 @@ window.SIGNOMY_FINDWORK = (function () {
       });
     }
     els.seg.querySelectorAll('button[data-sort]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sort') === F.sort); });
+    if (els.matched) {
+      var can = swLive();
+      els.matched.disabled = !can;
+      els.matched.title = can ? 'Best fit first, eligible work first. Scores are yours alone, from Switchboard.' : swWhy().t;
+    }
+    if (els.stageMatch) els.stageMatch.textContent = swStage();
     clear(els.meta); clear(els.cards);
     if (F.loading && !F.all) {
       els.cards.appendChild(h('div', { 'class': 'skel' })); els.cards.appendChild(h('div', { 'class': 'skel' }));
@@ -273,7 +372,7 @@ window.SIGNOMY_FINDWORK = (function () {
     }
     var list = visible();
     els.meta.appendChild(h('span', { text: list.length + ' shown · ' + labelOf(F.tab) }));
-    els.meta.appendChild(h('span', { text: F.sort === 'upvotes' ? 'Most upvoted first' : 'Newest first' }));
+    els.meta.appendChild(h('span', { text: F.sort === 'matched' ? 'Best fit first · eligible first' : F.sort === 'upvotes' ? 'Most upvoted first' : 'Newest first' }));
     if (!list.length) { els.cards.appendChild(emptyState()); }
     else list.forEach(function (p) { els.cards.appendChild(card(p)); });
     renderSideStack();
@@ -298,20 +397,38 @@ window.SIGNOMY_FINDWORK = (function () {
     return { cls: '', t: 'Can file an entry', p: mode + ' mode. ' + (o.acceptance && o.acceptance.text ? o.acceptance.text : '') + ' Re-checked at preflight.' };
   }
 
+  function whyPanel(p) {
+    var fit = p ? fitOf(p.id) : null;
+    var items = [];
+    var title, gate;
+    if (fit) {
+      title = 'Fit ' + fit.fit + ' / 100 · ' + (fit.eligible ? 'eligible' : 'not eligible');
+      fit.reasons.forEach(function (r) {
+        var pts = typeof r.contribution === 'number' ? Math.round(r.contribution * 1000) / 10 : null;
+        items.push(h('li', { text: '+ ' + (FACTOR_LABEL[r.factor] || String(r.factor || 'factor')) + (pts === null ? '' : ' (' + pts + ' pts)') + ': ' + String(r.detail || '') }));
+      });
+      fit.checks.filter(function (c) { return c && c.ok === false; }).forEach(function (c) {
+        items.push(h('li', { text: '− ' + String(c.id || '') + ': ' + String(c.reason || '') }));
+      });
+      items.push(h('li', { text: '+ matching ranks; it never grants eligibility' }));
+      gate = h('span', { 'class': 'gate', title: 'Computed for you alone by Switchboard. Pull only: nothing is stored or sent.', text: 'Switchboard · ' + (F.sw.ver || 'live') });
+    } else {
+      var w = swWhy();
+      title = F.sw.state === 'live' ? 'No fit for this post' : F.sw.state === 'paused' ? 'Switchboard paused' : F.sw.state === 'signin' ? 'Sign in to see your fit' : 'Not scored';
+      items.push(h('li', { text: p ? '+ class: ' + clsOf(p.tab) : '+ class: —' }));
+      items.push(h('li', { text: p ? '+ entry mode: ' + (modeText(p.id) || '…') : '+ entry mode: —' }));
+      items.push(h('li', { text: w.t }));
+      items.push(h('li', { text: '+ matching ranks; it never grants eligibility' }));
+      gate = h('span', { 'class': 'gate', title: w.t, text: 'Switchboard · ' + w.s });
+    }
+    return h('div', { 'class': 'sc why' }, [h('div', { 'class': 'k', text: 'Why this match' }), h('div', { 'class': 't', text: title }), h('ul', {}, items), gate]);
+  }
+
   function renderSideStack() {
     var host = els.side; if (!host) return;
     clear(host);
     var p = selected();
-    host.appendChild(h('div', { 'class': 'sc why' }, [
-      h('div', { 'class': 'k', text: 'Why this match' }),
-      h('div', { 'class': 't', text: 'Not scored yet' }),
-      h('ul', {}, [
-        h('li', { text: p ? '+ class: ' + clsOf(p.tab) : '+ class: —' }),
-        h('li', { text: p ? '+ entry mode: ' + (modeText(p.id) || '…') : '+ entry mode: —' }),
-        h('li', { text: '+ matching ranks; it never grants eligibility' })
-      ]),
-      h('span', { 'class': 'gate', title: 'Refinery → Switchboard activation is paused (Phase 6).', text: 'Switchboard · coming' })
-    ]));
+    host.appendChild(whyPanel(p));
     if (p) {
       var e = eligibility(p);
       host.appendChild(h('div', { 'class': 'sc elig ' + e.cls }, [h('div', { 'class': 'k', text: 'Eligibility' }), h('div', { 'class': 't', text: e.t }), h('p', { text: e.p })]));
@@ -353,7 +470,9 @@ window.SIGNOMY_FINDWORK = (function () {
     host.appendChild(h('div', { 'class': 'ins-title', text: p.title || p.id }));
     host.appendChild(h('div', { 'class': 'ins-sub', text: p.id + ' · ' + (p.from_name || 'poster not named') }));
     host.appendChild(irow('State', String(p.status || 'open').toUpperCase()));
-    host.appendChild(irow('Match', '—', 'No score yet. Match ranking arrives with Switchboard; it will rank, never grant eligibility.'));
+    var fit = fitOf(p.id);
+    host.appendChild(fit ? irow('Match', fit.fit + ' / 100', 'Your fit from Switchboard (' + (fit.eligible ? 'eligible' : 'not eligible') + '). It ranks; it never grants eligibility.')
+                         : irow('Match', '—', swWhy().t));
     host.appendChild(irow('Reward', p.reward || 'Not stated'));
     host.appendChild(irow('Stakes', Array.isArray(st) ? st.length + ' active' : '—', 'A stake is an optional, non-exclusive signal: not entry, not rank, not escrow.'));
     host.appendChild(irow('Entry mode', o ? (MODE_LABEL[o.entry_mode] || o.entry_mode) : (o === null ? 'Unavailable' : '…'),
@@ -473,7 +592,16 @@ window.SIGNOMY_FINDWORK = (function () {
     A.setHudFilter('Filter: ' + labelOf(F.tab));
     renderSidebar(); renderBoard(); renderInspector();
   }
-  function setSort(s) { if (F.sort === s) return; F.sort = s; load(); }
+  function setSort(s) {
+    if (F.sort === s) return;
+    if (s === 'matched') {
+      if (!swLive()) return;
+      F.sort = 'matched';                                // ties keep the board's current order
+      renderBoard(); renderInspector();
+      return;
+    }
+    F.sort = F.srv = s; load();
+  }
   function select(id, user) {
     F.sel = id;
     A.setNativeState({ tab: F.tab, post: F.sel });
