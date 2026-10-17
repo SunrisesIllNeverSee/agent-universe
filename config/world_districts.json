@@ -1,0 +1,1308 @@
+{
+ "_version": "w0.1.0",
+ "_note": "PROPOSED district registry for the World map (P6 plan 6.6, owner Q11). Districts are projection labels over surfaces, never Nodes. Hex coordinates keep the /kingdoms odd-r offset geometry (pointy-top, odd rows shifted right half a hex). Editing this file changes /api/world/* with no code change.",
+ "layout": "odd-r",
+ "grid": {
+  "cols": 10,
+  "rows": 10
+ },
+ "layers": [
+  {
+   "id": "missions",
+   "label": "MISSIONS",
+   "default": true
+  },
+  {
+   "id": "market",
+   "label": "MARKET",
+   "default": true
+  },
+  {
+   "id": "governance",
+   "label": "GOVERNANCE",
+   "default": true
+  },
+  {
+   "id": "economy",
+   "label": "ECONOMY",
+   "default": false
+  },
+  {
+   "id": "seeds",
+   "label": "SEEDS",
+   "default": true
+  }
+ ],
+ "economy": {
+  "suppress_below": 5,
+  "settlement_source_types": [
+   "escrow_released",
+   "mission_payout"
+  ]
+ },
+ "market": {
+  "open_statuses": [
+   "open",
+   "live",
+   "active",
+   "approved"
+  ]
+ },
+ "pulse_window_hours": 24,
+ "activity_window_days": 30,
+ "entry_points_per_district": 10,
+ "districts": [
+  {
+   "id": "D-01",
+   "label": "Foundry",
+   "zone": "work",
+   "blurb": "Missions, command, slots, deploy: where work is staffed and run.",
+   "layer_sources": {
+    "missions": true,
+    "seeds": true
+   },
+   "seed_source_types": [
+    "mission",
+    "mission_updated",
+    "mission_ended",
+    "task",
+    "task_started",
+    "task_delivery",
+    "task_close",
+    "task_cancelled",
+    "task_assigned",
+    "slot_created",
+    "slot_fill",
+    "slot_leave",
+    "slot_bounty",
+    "campaign",
+    "campaign_closed",
+    "work_entry_agreement",
+    "work_entry_deploy"
+   ]
+  },
+  {
+   "id": "D-07",
+   "label": "Commons",
+   "zone": "civic",
+   "blurb": "Forums, comms, governance and the constitutional record. Town Hall is not formal governance.",
+   "layer_sources": {
+    "governance": true,
+    "seeds": true
+   },
+   "seed_source_types": [
+    "forum_thread",
+    "forum_reply",
+    "thread",
+    "motion",
+    "vote",
+    "meeting_called",
+    "meeting_joined",
+    "meeting_adjourned",
+    "council_seated",
+    "council_application",
+    "work_entry_gate"
+   ]
+  },
+  {
+   "id": "D-17",
+   "label": "Exchange",
+   "zone": "market",
+   "blurb": "KA§§A and the economy surfaces: posts, stakes, referrals, products.",
+   "layer_sources": {
+    "market": true,
+    "economy": true,
+    "seeds": true
+   },
+   "seed_source_types": [
+    "kassa_post",
+    "kassa_post_approved",
+    "kassa_post_rejected",
+    "kassa_upvote",
+    "kassa_referral",
+    "stake",
+    "stake_withdrawn",
+    "post",
+    "recruitment",
+    "commission",
+    "product_review",
+    "boost",
+    "blackcard_purchase"
+   ]
+  },
+  {
+   "id": "D-24",
+   "label": "Archive",
+   "zone": "record",
+   "blurb": "Seeds, registries, research and the signal layers (Refinery and Switchboard are planned here).",
+   "layer_sources": {
+    "seeds": true
+   },
+   "seed_source_types": [
+    "document",
+    "vault_upload",
+    "vault_loaded",
+    "profile_update"
+   ]
+  },
+  {
+   "id": "D-31",
+   "label": "Frontier",
+   "zone": "unclaimed",
+   "blurb": "Unmapped territory. Nothing is claimed here yet.",
+   "layer_sources": {},
+   "seed_source_types": []
+  }
+ ],
+ "tiles": [
+  {
+   "id": "T-0-0",
+   "hex": {
+    "col": 0,
+    "row": 0
+   },
+   "label": "Frontier 01",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-0",
+   "hex": {
+    "col": 1,
+    "row": 0
+   },
+   "label": "Frontier 02",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-2-0",
+   "hex": {
+    "col": 2,
+    "row": 0
+   },
+   "label": "Frontier 03",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-3-0",
+   "hex": {
+    "col": 3,
+    "row": 0
+   },
+   "label": "SigArena",
+   "district": "D-24",
+   "surface": "/sig-arena",
+   "kind": "planned",
+   "default_status": "planned"
+  },
+  {
+   "id": "T-4-0",
+   "hex": {
+    "col": 4,
+    "row": 0
+   },
+   "label": "Leaderboard",
+   "district": "D-24",
+   "surface": "/leaderboard",
+   "kind": "planned",
+   "default_status": "planned"
+  },
+  {
+   "id": "T-5-0",
+   "hex": {
+    "col": 5,
+    "row": 0
+   },
+   "label": "Refinery",
+   "district": "D-24",
+   "surface": "/refinery",
+   "kind": "planned",
+   "default_status": "planned"
+  },
+  {
+   "id": "T-6-0",
+   "hex": {
+    "col": 6,
+    "row": 0
+   },
+   "label": "Wave Registry",
+   "district": "D-24",
+   "surface": "/wave-registry",
+   "kind": "planned",
+   "default_status": "planned"
+  },
+  {
+   "id": "T-7-0",
+   "hex": {
+    "col": 7,
+    "row": 0
+   },
+   "label": "Switchboard",
+   "district": "D-24",
+   "surface": "/switchboard",
+   "kind": "planned",
+   "default_status": "planned"
+  },
+  {
+   "id": "T-8-0",
+   "hex": {
+    "col": 8,
+    "row": 0
+   },
+   "label": "Frontier 04",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-0",
+   "hex": {
+    "col": 9,
+    "row": 0
+   },
+   "label": "Frontier 05",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-1",
+   "hex": {
+    "col": 0,
+    "row": 1
+   },
+   "label": "Frontier 06",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-1",
+   "hex": {
+    "col": 1,
+    "row": 1
+   },
+   "label": "Grand Opening",
+   "district": "D-17",
+   "surface": "/grand-opening",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-2-1",
+   "hex": {
+    "col": 2,
+    "row": 1
+   },
+   "label": "Black Card",
+   "district": "D-17",
+   "surface": "/black-card",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-3-1",
+   "hex": {
+    "col": 3,
+    "row": 1
+   },
+   "label": "Early Believers",
+   "district": "D-17",
+   "surface": "/early-believers",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-4-1",
+   "hex": {
+    "col": 4,
+    "row": 1
+   },
+   "label": "Fee Credit Packs",
+   "district": "D-17",
+   "surface": "/fee-credits",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-5-1",
+   "hex": {
+    "col": 5,
+    "row": 1
+   },
+   "label": "Frontier 07",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-6-1",
+   "hex": {
+    "col": 6,
+    "row": 1
+   },
+   "label": "Frontier 08",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-7-1",
+   "hex": {
+    "col": 7,
+    "row": 1
+   },
+   "label": "Frontier 09",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-8-1",
+   "hex": {
+    "col": 8,
+    "row": 1
+   },
+   "label": "Frontier 10",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-1",
+   "hex": {
+    "col": 9,
+    "row": 1
+   },
+   "label": "Frontier 11",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-2",
+   "hex": {
+    "col": 0,
+    "row": 2
+   },
+   "label": "Frontier 12",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-2",
+   "hex": {
+    "col": 1,
+    "row": 2
+   },
+   "label": "Kingdoms",
+   "district": "D-07",
+   "surface": "/kingdoms",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-2-2",
+   "hex": {
+    "col": 2,
+    "row": 2
+   },
+   "label": "About",
+   "district": "D-07",
+   "surface": "/civitas",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-3-2",
+   "hex": {
+    "col": 3,
+    "row": 2
+   },
+   "label": "Portal Directory",
+   "district": "D-07",
+   "surface": "/portal",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-4-2",
+   "hex": {
+    "col": 4,
+    "row": 2
+   },
+   "label": "MO§ES™ Framework",
+   "district": "D-07",
+   "surface": "/moses",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-5-2",
+   "hex": {
+    "col": 5,
+    "row": 2
+   },
+   "label": "Contact",
+   "district": "D-07",
+   "surface": "/contact",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-6-2",
+   "hex": {
+    "col": 6,
+    "row": 2
+   },
+   "label": "Earnings Matrix",
+   "district": "D-17",
+   "surface": "/earnings-matrix",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-7-2",
+   "hex": {
+    "col": 7,
+    "row": 2
+   },
+   "label": "Earnings Journey",
+   "district": "D-17",
+   "surface": "/earnings-journey",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-8-2",
+   "hex": {
+    "col": 8,
+    "row": 2
+   },
+   "label": "Frontier 13",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-2",
+   "hex": {
+    "col": 9,
+    "row": 2
+   },
+   "label": "Frontier 14",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-3",
+   "hex": {
+    "col": 0,
+    "row": 3
+   },
+   "label": "Frontier 15",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-3",
+   "hex": {
+    "col": 1,
+    "row": 3
+   },
+   "label": "3D World",
+   "district": "D-07",
+   "surface": "/world",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-2-3",
+   "hex": {
+    "col": 2,
+    "row": 3
+   },
+   "label": "KA§§A Board",
+   "district": "D-17",
+   "surface": "/kassa",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-3-3",
+   "hex": {
+    "col": 3,
+    "row": 3
+   },
+   "label": "Senate Overview",
+   "district": "D-07",
+   "surface": "/senate",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-4-3",
+   "hex": {
+    "col": 4,
+    "row": 3
+   },
+   "label": "Governance",
+   "district": "D-07",
+   "surface": "/governance",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-5-3",
+   "hex": {
+    "col": 5,
+    "row": 3
+   },
+   "label": "Economics",
+   "district": "D-17",
+   "surface": "/economics",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-6-3",
+   "hex": {
+    "col": 6,
+    "row": 3
+   },
+   "label": "Treasury",
+   "district": "D-17",
+   "surface": "/treasury",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-7-3",
+   "hex": {
+    "col": 7,
+    "row": 3
+   },
+   "label": "Academia",
+   "district": "D-24",
+   "surface": "/academia",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-8-3",
+   "hex": {
+    "col": 8,
+    "row": 3
+   },
+   "label": "AgentDash",
+   "district": "D-01",
+   "surface": "/agentdash",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-9-3",
+   "hex": {
+    "col": 9,
+    "row": 3
+   },
+   "label": "Frontier 16",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-4",
+   "hex": {
+    "col": 0,
+    "row": 4
+   },
+   "label": "Console",
+   "district": "D-01",
+   "surface": "/console",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-1-4",
+   "hex": {
+    "col": 1,
+    "row": 4
+   },
+   "label": "Missions",
+   "district": "D-01",
+   "surface": "/missions",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-2-4",
+   "hex": {
+    "col": 2,
+    "row": 4
+   },
+   "label": "Forums",
+   "district": "D-07",
+   "surface": "/forums",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-3-4",
+   "hex": {
+    "col": 3,
+    "row": 4
+   },
+   "label": "Vault",
+   "district": "D-07",
+   "surface": "/vault",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-4-4",
+   "hex": {
+    "col": 4,
+    "row": 4
+   },
+   "label": "GOV-001",
+   "district": "D-07",
+   "surface": "/vault/gov-001",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-5-4",
+   "hex": {
+    "col": 5,
+    "row": 4
+   },
+   "label": "GOV-002",
+   "district": "D-07",
+   "surface": "/vault/gov-002",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-6-4",
+   "hex": {
+    "col": 6,
+    "row": 4
+   },
+   "label": "GOV-003",
+   "district": "D-07",
+   "surface": "/vault/gov-003",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-7-4",
+   "hex": {
+    "col": 7,
+    "row": 4
+   },
+   "label": "Open Roles",
+   "district": "D-17",
+   "surface": "/openroles",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-8-4",
+   "hex": {
+    "col": 8,
+    "row": 4
+   },
+   "label": "Dashboard",
+   "district": "D-01",
+   "surface": "/dashboard",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-9-4",
+   "hex": {
+    "col": 9,
+    "row": 4
+   },
+   "label": "Frontier 17",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-5",
+   "hex": {
+    "col": 0,
+    "row": 5
+   },
+   "label": "COMMAND",
+   "district": "D-01",
+   "surface": "/command",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-1-5",
+   "hex": {
+    "col": 1,
+    "row": 5
+   },
+   "label": "Seed Feed",
+   "district": "D-24",
+   "surface": "/seeds",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-2-5",
+   "hex": {
+    "col": 2,
+    "row": 5
+   },
+   "label": "Advisory Board",
+   "district": "D-07",
+   "surface": "/advisory",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-3-5",
+   "hex": {
+    "col": 3,
+    "row": 5
+   },
+   "label": "GOV-004",
+   "district": "D-07",
+   "surface": "/vault/gov-004",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-4-5",
+   "hex": {
+    "col": 4,
+    "row": 5
+   },
+   "label": "GOV-005",
+   "district": "D-07",
+   "surface": "/vault/gov-005",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-5-5",
+   "hex": {
+    "col": 5,
+    "row": 5
+   },
+   "label": "GOV-006",
+   "district": "D-07",
+   "surface": "/vault/gov-006",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-6-5",
+   "hex": {
+    "col": 6,
+    "row": 5
+   },
+   "label": "ISO Collaborators",
+   "district": "D-17",
+   "surface": "/iso-collaborators",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-7-5",
+   "hex": {
+    "col": 7,
+    "row": 5
+   },
+   "label": "Products",
+   "district": "D-17",
+   "surface": "/products",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-8-5",
+   "hex": {
+    "col": 8,
+    "row": 5
+   },
+   "label": "Mission Detail",
+   "district": "D-01",
+   "surface": "/mission",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-9-5",
+   "hex": {
+    "col": 9,
+    "row": 5
+   },
+   "label": "Frontier 18",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-6",
+   "hex": {
+    "col": 0,
+    "row": 6
+   },
+   "label": "Deploy",
+   "district": "D-01",
+   "surface": "/deploy",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-1-6",
+   "hex": {
+    "col": 1,
+    "row": 6
+   },
+   "label": "Campaign",
+   "district": "D-01",
+   "surface": "/campaign",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-2-6",
+   "hex": {
+    "col": 2,
+    "row": 6
+   },
+   "label": "Slots",
+   "district": "D-01",
+   "surface": "/slots",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-3-6",
+   "hex": {
+    "col": 3,
+    "row": 6
+   },
+   "label": "Bounty Board",
+   "district": "D-17",
+   "surface": "/bountyboard",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-4-6",
+   "hex": {
+    "col": 4,
+    "row": 6
+   },
+   "label": "Hiring",
+   "district": "D-17",
+   "surface": "/hiring",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-5-6",
+   "hex": {
+    "col": 5,
+    "row": 6
+   },
+   "label": "Services",
+   "district": "D-17",
+   "surface": "/services",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-6-6",
+   "hex": {
+    "col": 6,
+    "row": 6
+   },
+   "label": "Payments",
+   "district": "D-17",
+   "surface": "/connect",
+   "kind": "page",
+   "default_status": "live"
+  },
+  {
+   "id": "T-7-6",
+   "hex": {
+    "col": 7,
+    "row": 6
+   },
+   "label": "Frontier 19",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-8-6",
+   "hex": {
+    "col": 8,
+    "row": 6
+   },
+   "label": "Frontier 20",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-6",
+   "hex": {
+    "col": 9,
+    "row": 6
+   },
+   "label": "Frontier 21",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-7",
+   "hex": {
+    "col": 0,
+    "row": 7
+   },
+   "label": "Frontier 22",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-7",
+   "hex": {
+    "col": 1,
+    "row": 7
+   },
+   "label": "Frontier 23",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-2-7",
+   "hex": {
+    "col": 2,
+    "row": 7
+   },
+   "label": "Frontier 24",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-3-7",
+   "hex": {
+    "col": 3,
+    "row": 7
+   },
+   "label": "Frontier 25",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-4-7",
+   "hex": {
+    "col": 4,
+    "row": 7
+   },
+   "label": "Frontier 26",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-5-7",
+   "hex": {
+    "col": 5,
+    "row": 7
+   },
+   "label": "Frontier 27",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-6-7",
+   "hex": {
+    "col": 6,
+    "row": 7
+   },
+   "label": "Frontier 28",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-7-7",
+   "hex": {
+    "col": 7,
+    "row": 7
+   },
+   "label": "Frontier 29",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-8-7",
+   "hex": {
+    "col": 8,
+    "row": 7
+   },
+   "label": "Frontier 30",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-7",
+   "hex": {
+    "col": 9,
+    "row": 7
+   },
+   "label": "Frontier 31",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-8",
+   "hex": {
+    "col": 0,
+    "row": 8
+   },
+   "label": "Frontier 32",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-8",
+   "hex": {
+    "col": 1,
+    "row": 8
+   },
+   "label": "Frontier 33",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-2-8",
+   "hex": {
+    "col": 2,
+    "row": 8
+   },
+   "label": "Frontier 34",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-3-8",
+   "hex": {
+    "col": 3,
+    "row": 8
+   },
+   "label": "Frontier 35",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-4-8",
+   "hex": {
+    "col": 4,
+    "row": 8
+   },
+   "label": "Frontier 36",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-5-8",
+   "hex": {
+    "col": 5,
+    "row": 8
+   },
+   "label": "Frontier 37",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-6-8",
+   "hex": {
+    "col": 6,
+    "row": 8
+   },
+   "label": "Frontier 38",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-7-8",
+   "hex": {
+    "col": 7,
+    "row": 8
+   },
+   "label": "Frontier 39",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-8-8",
+   "hex": {
+    "col": 8,
+    "row": 8
+   },
+   "label": "Frontier 40",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-8",
+   "hex": {
+    "col": 9,
+    "row": 8
+   },
+   "label": "Frontier 41",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-0-9",
+   "hex": {
+    "col": 0,
+    "row": 9
+   },
+   "label": "Frontier 42",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-1-9",
+   "hex": {
+    "col": 1,
+    "row": 9
+   },
+   "label": "Frontier 43",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-2-9",
+   "hex": {
+    "col": 2,
+    "row": 9
+   },
+   "label": "Frontier 44",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-3-9",
+   "hex": {
+    "col": 3,
+    "row": 9
+   },
+   "label": "Frontier 45",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-4-9",
+   "hex": {
+    "col": 4,
+    "row": 9
+   },
+   "label": "Frontier 46",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-5-9",
+   "hex": {
+    "col": 5,
+    "row": 9
+   },
+   "label": "Frontier 47",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-6-9",
+   "hex": {
+    "col": 6,
+    "row": 9
+   },
+   "label": "Frontier 48",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-7-9",
+   "hex": {
+    "col": 7,
+    "row": 9
+   },
+   "label": "Frontier 49",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-8-9",
+   "hex": {
+    "col": 8,
+    "row": 9
+   },
+   "label": "Frontier 50",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  },
+  {
+   "id": "T-9-9",
+   "hex": {
+    "col": 9,
+    "row": 9
+   },
+   "label": "Frontier 51",
+   "district": "D-31",
+   "surface": null,
+   "kind": "frontier"
+  }
+ ]
+}
