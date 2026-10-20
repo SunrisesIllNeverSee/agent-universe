@@ -362,9 +362,10 @@ def test_only_the_owner_gets_decision_buttons(live, browser):
     ctx = signed_in(browser, ent)                                   # the entrant's own Home
     page = ctx.new_page()
     home(page, live)
+    # the box renders as a skeleton first; wait for the loaded, empty answer before counting anything
+    page.wait_for_selector('[data-testid="decision-queue"]:has-text("No entry waits for your decision")')
     assert row(page, aid).count() == 0
     assert page.locator('[data-testid="decision-queue"] [data-act="accept"]').count() == 0
-    assert "No entry waits for your decision" in page.locator('[data-testid="decision-queue"]').inner_text()
     ctx.close()
     # and the server refuses an entrant who calls the owner route anyway
     r = api(live, ent, "POST", f"/api/work-entry/{aid}/accept")
