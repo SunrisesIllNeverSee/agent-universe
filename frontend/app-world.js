@@ -13,6 +13,13 @@
 //   beams + markers real open work: missions (blue diamonds) and KA§§A posts (coloured discs), placed on the tile
 //                   of the surface where that work opens (Missions, KA§§A, Bounty Board ...)
 //   Switchboard     a dashed ring on work the signed-in agent is suggested (fit, never eligibility)
+//   Seeds as stars  each public Seed a district can claim floats as a star above its district (Root Seeds = bright
+//                   anchors tethered to a ground ring, Secondary Seeds smaller). A parent link draws a constellation
+//                   line only where a Seed really records its parent; with none recorded (the real default today)
+//                   every star floats alone and the map says so. A sub-switch of the Seeds layer, default ON. The
+//                   position inside a district is decoration, not a location claim.
+//   per-tile growth a tile whose surface plants its own Seeds (6A tile_activity) rises and glows by its OWN Seeds;
+//                   a tile 6A cannot attribute keeps the district value, and says so.
 // Nodes are NOT drawn on the map (6A contract, p2-world-entity): a district is a projection label, not an Entity
 // Node. Nodes appear as district entry points and in the Entity chain panel (inspector), read from the 6A routes.
 //
@@ -25,7 +32,7 @@
 //   HUD        districts / live tiles / open work / zoom level / selection
 //
 // Reads (all GET, same origin, public unless noted):
-//   /api/world/map?layers=...        geometry, districts, 100 tiles, layers, activity (6A)
+//   /api/world/map?layers=...[&sky=1]  geometry, districts, 100 tiles, layers, activity, per-tile Seeds, stars (6A)
 //   /api/world/districts/{id}        entry points (6A)
 //   /api/nodes, /api/nodes/{id}, /seeds, /relations, /ecosystem, /lineage   Entity chain (6A)
 //   /api/missions, /api/slots, /api/kassa/posts                             live work
@@ -91,7 +98,8 @@ window.SIGNOMY_WORLD = (function () {
   var W = {
     ctx: null, view: 'atlas', sel: '', node: '', layers: {}, map: undefined, M: null, work: undefined, sugRefs: null,
     nodes: undefined, dist: {}, nodeD: {}, events: [], recent: undefined, loadedAt: 0, timer: null, poll: null,
-    level: 'eco', view3: { x: 0, y: 0, k: 1 }, k0: 1, stage: null, S: null, hover: '', anim: 0
+    level: 'eco', view3: { x: 0, y: 0, k: 1 }, k0: 1, stage: null, S: null, hover: '', anim: 0,
+    stars: true, sky: undefined, K: null, starSel: '', starHov: ''
   };
   LAYERS.forEach(function (l) { W.layers[l.id] = l.def; });
 
@@ -127,11 +135,15 @@ window.SIGNOMY_WORLD = (function () {
   function layerParam() {
     return LAYERS.filter(function (l) { return l.api && W.layers[l.id]; }).map(function (l) { return l.id; }).join(',');
   }
+  function wantSky() { return !!(W.layers.seeds && W.stars); }
   function loadMap() {
-    A.getJSON('/api/world/map?layers=' + encodeURIComponent(layerParam()), { anon: true }).then(function (d) {
+    var sky = wantSky();
+    A.getJSON('/api/world/map?layers=' + encodeURIComponent(layerParam()) + (sky ? '&sky=1' : ''), { anon: true }).then(function (d) {
       var ok = d && Array.isArray(d.tiles) && Array.isArray(d.districts) && d.geometry;
       W.map = ok ? d : (W.map || null);
       if (!ok && W.map === null) W.map = null;
+      // null = unreadable (asked for, not served); undefined = not read; stale stars stay while a re-read fails
+      if (ok && sky) W.sky = d.sky && Array.isArray(d.sky.stars) ? d.sky : null;
       indexMap(); W.loadedAt = Date.now(); onData();
     });
   }
@@ -214,7 +226,7 @@ window.SIGNOMY_WORLD = (function () {
   function indexMapUnsafe() {
     var m = W.map;
     if (!m) { W.M = null; return; }
-    var M = { tiles: [], byId: {}, byRC: {}, dist: {}, order: [], maxSeeds: 0, maxAgents: 1, byRoute: {} };
+    var M = { tiles: [], byId: {}, byRC: {}, dist: {}, order: [], maxSeeds: 0, maxAgents: 1, byRoute: {}, act: {}, maxAct30: 0 };
     m.districts = m.districts.filter(function (d) { return d && typeof d.id === 'string' && SAFE_ID.test(d.id) && d.label; });
     m.tiles = m.tiles.filter(function (t) { return t && typeof t.id === 'string' && SAFE_ID.test(t.id) && t.hex && isNum(t.hex.col) && isNum(t.hex.row); });
     m.districts.forEach(function (d) {
@@ -223,6 +235,14 @@ window.SIGNOMY_WORLD = (function () {
       d._seeds = isNum(s) ? s : null;
       if (isNum(s) && s > M.maxSeeds) M.maxSeeds = s;
       if (isNum(d.active_agents_30d) && d.active_agents_30d > M.maxAgents) M.maxAgents = d.active_agents_30d;
+    });
+    // per-tile Seeds, only for surfaces 6A can attribute (a tile absent here keeps its district value)
+    var ta = m.tile_activity && typeof m.tile_activity === 'object' ? m.tile_activity : {};
+    Object.keys(ta).forEach(function (id) {
+      var a = ta[id];
+      if (!SAFE_ID.test(id) || !a || !isNum(a.seeds) || !isNum(a.seeds_30d)) return;
+      M.act[id] = { seeds: a.seeds, seeds_30d: a.seeds_30d, pulse_24h: !!a.pulse_24h };
+      if (a.seeds_30d > M.maxAct30) M.maxAct30 = a.seeds_30d;
     });
     m.tiles.forEach(function (t) {
       var T = { id: t.id, col: t.hex.col, row: t.hex.row, label: t.label, district: t.district, surface: t.surface || null, kind: t.kind, status: t.status };
@@ -250,15 +270,204 @@ window.SIGNOMY_WORLD = (function () {
       d._anchor = best.slice().sort(function (a, b) { return Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy); })[0];
     });
     W.M = M;
+    indexSky();
   }
+  // A tile's own Seeds (6A tile_activity), or null where 6A cannot attribute that surface.
+  function tileAct(t) { return t && W.M && W.layers.seeds ? (W.M.act[t.id] || null) : null; }
+  function tilePulse(t, d) { var a = tileAct(t); return a ? a.pulse_24h : !!(d && d.pulse_24h); }
   function tileLift(t) {
     if (t.kind === 'frontier') return 2;
     var base = t.status === 'live' ? 9 : t.status === 'wip' ? 7 : 5;
-    var d = W.M.dist[t.district], sd = 0;
-    if (W.layers.seeds && d && isNum(d._seeds) && W.M.maxSeeds > 0) sd = Math.log(1 + d._seeds) / Math.log(1 + W.M.maxSeeds);
+    var d = W.M.dist[t.district], sd = 0, own = tileAct(t);
+    if (W.layers.seeds && d && isNum(d._seeds) && W.M.maxSeeds > 0) {
+      if (own) sd = Math.log(1 + own.seeds) / Math.log(1 + W.M.maxSeeds);          // this tile's own Seeds
+      else sd = Math.log(1 + d._seeds) / Math.log(1 + W.M.maxSeeds);               // no per-tile source: the district value
+    }
     return base + sd * 20;
   }
   function distOf(t) { return t && W.M ? W.M.dist[t.district] : null; }
+
+
+  // ── Seeds as stars ────────────────────────────────────────────────────────
+  // Source: the `sky` of /api/world/map?sky=1 (6A, public Seed fields only). Plain SVG in the world group, so pan and
+  // zoom cost nothing extra; the CSS keeps a star the same size on screen at every zoom. Nothing here is sampled.
+  function skyVisible() { return !!(W.layers.seeds && W.stars && W.K && W.M); }
+  function indexSky() {
+    W.K = null;
+    var sk = W.sky;
+    if (!sk || !Array.isArray(sk.stars) || !W.M) return;
+    var K = { list: [], byId: {}, linked: 0, edges: 0 };
+    sk.stars.forEach(function (r) {
+      if (!r || typeof r.id !== 'string' || r.id.length > 200 || K.byId[r.id] || !W.M.dist[r.district_id] || !W.M.dist[r.district_id]._tiles.length) return;
+      var st = { id: r.id, kind: r.kind === 'root' ? 'root' : 'secondary', did: r.district_id, day: typeof r.created_day === 'string' ? r.created_day.slice(0, 10) : '', recent: !!r.recent, src: typeof r.source_type === 'string' ? r.source_type : '', parents: [], kids: [], raw: Array.isArray(r.parent_ids) ? r.parent_ids : [] };
+      K.list.push(st); K.byId[st.id] = st;
+    });
+    K.list.forEach(function (st) {
+      st.raw.forEach(function (pid) {
+        var p = K.byId[pid];
+        if (p && p !== st && st.parents.indexOf(p) === -1) { st.parents.push(p); p.kids.push(st); K.edges++; }
+      });
+      if (st.parents.length) K.linked++;
+    });
+    W.K = K;
+    if (W.starSel && !K.byId[W.starSel]) W.starSel = '';
+  }
+  // Where a star floats: above one tile of its district, chosen and jittered by its id. Decoration only.
+  function placeStar(st) {
+    var tiles = W.M.dist[st.did]._tiles, live = tiles.filter(function (t) { return t.kind !== 'frontier'; });
+    var pool = live.length ? live : tiles, t = pool[Math.floor(hash(st.id + 't') * pool.length) % pool.length];
+    var lift = tileLift(t), alt = (st.kind === 'root' ? 30 : 12) + hash(st.id + 'a') * (st.kind === 'root' ? 12 : 30) + (t._bh || 0) * 0.5;
+    st.tile = t;
+    st.gx = t.x + (hash(st.id + 'x') - 0.5) * R0 * 1.25;
+    st.gy = t.y - lift + (hash(st.id + 'y') - 0.5) * R0 * 0.9 * SQ;
+    st.x = st.gx; st.y = st.gy - alt;
+  }
+  function lineageOf(st) {
+    var set = {}, q = [st];
+    set[st.id] = 1;
+    while (q.length) { var c = q.pop(); c.parents.forEach(function (p) { if (!set[p.id]) { set[p.id] = 1; q.push(p); } }); }
+    q = [st];
+    while (q.length) { var d = q.pop(); d.kids.forEach(function (k) { if (!set[k.id]) { set[k.id] = 1; q.push(k); } }); }
+    return set;
+  }
+  function updateSkyCard() {
+    var S = W.S; if (!S || !S.skyCard) return;
+    var st = skyStat();
+    S.skyCard.style.display = st ? '' : 'none';
+    if (st) { S.skyCard.lastChild.textContent = st.t + (W.K && W.K.linked === 0 ? ' · floating alone' : ''); S.skyCard.setAttribute('title', st.note); }
+  }
+  function drawSky() {
+    var S = W.S; if (!S) return;
+    updateSkyCard();
+    S.gSkyL.innerHTML = ''; S.gSky.innerHTML = ''; S.gSkyM.innerHTML = ''; S.starEls = {}; S.skyHi = null;
+    S.svg.classList.toggle('wd-sky-on', skyVisible());
+    if (!skyVisible()) return;
+    var K = W.K, rm = reduced();
+    K.list.forEach(placeStar);
+    if (K.edges) {
+      var d = [];
+      K.list.forEach(function (c) { c.parents.forEach(function (p) { d.push('M' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + 'L' + c.x.toFixed(1) + ',' + c.y.toFixed(1)); }); });
+      el('path', { 'class': 'wd-sky-lines', d: d.join(''), fill: 'none', 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }, S.gSkyL);
+      S.skyHi = el('path', { 'class': 'wd-sky-hi', d: '', fill: 'none', 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }, S.gSkyL);
+    }
+    var order = K.list.slice().sort(function (a, b) { return (a.kind === 'root') - (b.kind === 'root') || a.y - b.y; });
+    order.forEach(function (st) {
+      var base = st.kind === 'root' ? [255, 232, 170] : mix(dcol(st.did), [255, 255, 255], 0.72), sz = hash(st.id + 's');
+      if (st.kind === 'root') {
+        var g = el('g', { 'class': 'wd-star wd-star-r', 'data-star': st.id, transform: 'translate(' + st.x.toFixed(1) + ',' + st.y.toFixed(1) + ')' }, S.gSky);
+        el('ellipse', { 'class': 'wd-star-gr', cx: 0, cy: st.gy - st.y, rx: 7, ry: 7 * SQ, fill: 'none', 'pointer-events': 'none' }, g);
+        el('line', { 'class': 'wd-star-teth', x1: 0, y1: 0, x2: 0, y2: st.gy - st.y, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }, g);
+        var inv = el('g', { 'class': 'wd-star-inv' }, g);
+        el('circle', { r: 17, fill: 'url(#wd-skR)', 'pointer-events': 'none' }, inv);
+        el('path', { 'class': 'wd-star-spk', d: 'M-12,0H12M0,-15V15', 'pointer-events': 'none' }, inv);
+        el('circle', { r: 3.1, fill: '#fff6dc', 'pointer-events': 'none' }, inv);
+        el('circle', { r: 9, fill: 'transparent' }, inv);                                    // generous hit target
+        S.starEls[st.id] = g;
+      } else {
+        var r = 1.05 + 1.9 * sz;
+        if (st.recent) {
+          el('circle', { 'class': 'wd-star-halo', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 5, fill: 'url(#wd-skH)', 'pointer-events': 'none', style: '--sr:' + (r * 6).toFixed(1) + (rm ? '' : ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's') }, S.gSky);
+          el('circle', { 'class': 'wd-star-ring', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 3, fill: 'none', 'pointer-events': 'none', style: '--sr:' + (r + 2.6).toFixed(1) }, S.gSky);
+        }
+        var c = el('circle', { 'class': 'wd-star wd-star-s' + (st.recent ? ' wd-star-recent' : ''), 'data-star': st.id, cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 1.6, fill: rgb(base), style: '--sr:' + r.toFixed(2) + ';opacity:' + (0.62 + 0.38 * sz).toFixed(2) + (st.recent && !rm ? ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's' : '') }, S.gSky);
+        S.starEls[st.id] = c;
+      }
+    });
+    drawSkyMarks();
+  }
+  // hover / selection marks and the lineage highlight (cheap: no rebuild of the stars)
+  function drawSkyMarks() {
+    var S = W.S; if (!S || !S.gSkyM) return;
+    S.gSkyM.innerHTML = '';
+    var K = W.K, svg = S.svg, prev = S.skyLin || [];
+    prev.forEach(function (id) { var n = S.starEls && S.starEls[id]; if (n) n.classList.remove('lin'); });
+    S.skyLin = [];
+    if (!skyVisible()) { svg.classList.remove('wd-skf'); return; }
+    var fid = W.starHov || W.starSel, f = fid ? K.byId[fid] : null;
+    svg.classList.toggle('wd-skf', !!f && (f.parents.length > 0 || f.kids.length > 0));
+    if (f && (f.parents.length || f.kids.length)) {
+      var set = lineageOf(f), d = [];
+      Object.keys(set).forEach(function (id) {
+        var n = S.starEls[id]; if (n) { n.classList.add('lin'); S.skyLin.push(id); }
+        K.byId[id].parents.forEach(function (p) { if (set[p.id]) d.push('M' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + 'L' + K.byId[id].x.toFixed(1) + ',' + K.byId[id].y.toFixed(1)); });
+      });
+      if (S.skyHi) S.skyHi.setAttribute('d', d.join(''));
+    } else if (S.skyHi) S.skyHi.setAttribute('d', '');
+    function ring(st, cls) {
+      var g = el('g', { 'class': cls, transform: 'translate(' + st.x.toFixed(1) + ',' + st.y.toFixed(1) + ')', 'pointer-events': 'none' }, S.gSkyM);
+      el('line', { 'class': 'wd-star-teth', x1: 0, y1: 0, x2: 0, y2: st.gy - st.y, 'vector-effect': 'non-scaling-stroke' }, g);
+      el('circle', { r: st.kind === 'root' ? 11 : 7 }, el('g', { 'class': 'wd-star-inv' }, g));
+    }
+    if (W.starSel && K.byId[W.starSel]) ring(K.byId[W.starSel], 'wd-star-sel');
+    if (W.starHov && W.starHov !== W.starSel && K.byId[W.starHov]) ring(K.byId[W.starHov], 'wd-star-hov');
+  }
+  function skyStat() {
+    var sk = W.sky;
+    if (!wantSky()) return null;
+    if (sk === undefined) return { t: 'Reading Seeds…', note: '' };
+    if (sk === null || !W.K) return { t: 'Seeds could not be read', note: 'Seeds could not be read. The ground still shows each district’s Seed count; nothing is drawn from sample data.' };
+    var K = W.K, n = K.list.length, tot = isNum(sk.drawn) ? sk.drawn : n;
+    var t = plural(n, 'Seed') + ' · ' + K.linked + ' linked';
+    var note = K.linked === 0
+      ? 'No parent link is recorded on any Seed shown, so every star floats alone and no line is drawn. Lines appear only where a Seed records its parent; none is ever inferred.'
+      : plural(K.linked, 'Seed') + ' of ' + n + ' record a parent. A line is drawn only where a parent is recorded and also shown; none is ever inferred.';
+    if (sk.truncated) note += ' Newest ' + fmtN(tot) + ' shown (Root Seeds always); older Seeds still count in the ground.';
+    note += ' Position inside a district is decoration, not a location claim.';
+    return { t: t, note: note };
+  }
+  function toggleStars() {
+    W.stars = !W.stars;
+    W.starSel = ''; W.starHov = '';
+    if (W.stars && W.layers.seeds && W.sky === undefined) loadMap();
+    else if (W.stars && W.layers.seeds && W.sky === null) { W.sky = undefined; loadMap(); }
+    if (W.M && W.S) { try { drawSky(); } catch (e) { if (window.console) console.error('World sky failed', e); } buildLegend(); }
+    renderAll();
+  }
+  function starById(id) { return W.K && W.K.byId[id] ? W.K.byId[id] : null; }
+  function selectStar(id) {
+    var st = starById(id); if (!st) return;
+    W.sel = st.did; W.node = ''; W.starSel = id; W.starHov = '';
+    openInspectorOnPhone(); drawSkyMarks(); afterSelectKeep();
+  }
+  function afterSelectKeep() { drawSel(); selectionLoads(); report(true); renderAll(); announce(); }
+  function starLabel(st) { return (st.kind === 'root' ? 'Root Seed' : 'Seed') + ' ' + short(st.id, 40); }
+  function starNode(st) {
+    var ns = W.nodes && W.nodes.nodes ? W.nodes.nodes : null; if (!ns || st.kind !== 'root') return null;
+    return ns.filter(function (x) { return x.node && x.node.root_seed_doi === st.id; })[0] || null;
+  }
+  function chainStep(st, mark, cls) {
+    var b = h('button', { 'class': 'wd-step wd-step-b' + (cls ? ' ' + cls : ''), 'data-star-step': st.id, onclick: function () { W.starSel = st.id; drawSkyMarks(); renderAll(); } }, [
+      h('span', { 'class': 'nd', text: st.kind === 'root' ? '✦' : '·' }),
+      h('span', {}, [h('b', { text: short(st.id, 34) }), h('em', { text: String(st.src || 'seed').replace(/_/g, ' ') + ' · ' + (st.day || '—') })]),
+      h('span', { 'class': 'tag', text: mark })]);
+    return b;
+  }
+  function inspectSeed(host, st) {
+    var d = W.M.dist[st.did];
+    host.appendChild(h('div', { 'class': 'ins-cls', text: (st.kind === 'root' ? 'Root Seed' : 'Secondary Seed') + ' · star · derived, read-only' }));
+    host.appendChild(h('div', { 'class': 'ins-title', style: 'overflow-wrap:anywhere', text: st.id }));
+    host.appendChild(h('div', { 'class': 'ins-sub', text: (st.kind === 'root' ? 'ROOT' : 'SECONDARY') + ' · ' + (d ? d.label.toUpperCase() + ' ' + d.id : st.did) }));
+    host.appendChild(irow('Source', String(st.src || '—').replace(/_/g, ' '), 'The kind of event that planted this Seed.'));
+    host.appendChild(irow('Created', st.day || '—', 'Day precision only.'));
+    var nd = starNode(st);
+    if (st.kind === 'root') host.appendChild(irow('Entity Node', nd ? nd.entity.canonical_name : '—', nd ? 'The Root Seed anchors this Node. Root Seeds float over the Archive, the registry.' : 'Root Seeds float over the Archive, the registry.'));
+    var chain = h('div', { 'class': 'wd-chain', 'data-testid': 'seed-chain' }), up = [], c = st, seen = {};
+    while (c.parents.length && up.length < 12 && !seen[c.id]) { seen[c.id] = 1; c = c.parents[0]; up.unshift(c); }
+    up.forEach(function (a, i) { chain.appendChild(chainStep(a, i === 0 ? (a.kind === 'root' ? 'root' : 'origin') : 'parent', a.kind === 'root' ? 'root' : '')); });
+    chain.appendChild(h('div', { 'class': 'wd-step wd-step-here' }, [h('span', { 'class': 'nd', text: '◆' }), h('span', {}, [h('b', { text: 'This Seed' }), h('em', { text: 'lineage depth ' + up.length })]), h('span', { 'class': 'tag', text: 'here' })]));
+    st.kids.slice(0, 6).forEach(function (k) { chain.appendChild(chainStep(k, 'child')); });
+    if (st.kids.length > 6) chain.appendChild(h('div', { 'class': 'wd-step' }, [h('span', { 'class': 'nd', text: '+' }), h('span', {}, [h('b', { text: (st.kids.length - 6) + ' more children' })]), h('span', { 'class': 'tag', text: '' })]));
+    grp(host, 'Seed chain');
+    host.appendChild(chain);
+    if (!st.parents.length && !st.kids.length) host.appendChild(h('p', { 'class': 'act-note', 'data-testid': 'seed-sparse', style: 'margin-top:6px', text: 'No parent link is recorded for this Seed' + (K0linked() === 0 ? ', and none is recorded on any Seed shown' : '') + '. The star floats alone and no line is drawn. A link is never inferred.' }));
+    var acts = h('div', { 'class': 'acts ec-acts' });
+    if (nd) acts.appendChild(act('Open the Entity Node', function () { selectNode(nd.node.node_id); }));
+    acts.appendChild(act('Ledger of Seeds', function () { A.go({ mode: 'economy', route: '/seeds' }); }));
+    acts.appendChild(act('Clear the star', function () { W.starSel = ''; drawSkyMarks(); renderAll(); }));
+    host.appendChild(acts);
+    grp(host, 'District · ' + (d ? d.label : st.did));
+  }
+  function K0linked() { return W.K ? W.K.linked : 0; }
 
   // Work items placed on tiles.
   function workItems() {
@@ -324,6 +533,9 @@ window.SIGNOMY_WORLD = (function () {
     S.gPlane = el('g', { 'pointer-events': 'none' }, S.world);
     S.gTiles = el('g', { id: 'wd-tiles' }, S.world);
     S.gMesh = el('g', { 'pointer-events': 'none' }, S.world);
+    S.gSkyL = el('g', { 'class': 'wd-sky', 'pointer-events': 'none' }, S.world);     // Seeds as stars: lineage lines under the stars
+    S.gSky = el('g', { 'class': 'wd-sky', id: 'wd-sky' }, S.world);
+    S.gSkyM = el('g', { 'class': 'wd-sky', 'pointer-events': 'none' }, S.world);     // hover and selection marks
     S.gLab = el('g', { id: 'wd-labels' }, S.world);      // under the work markers, so a marker is always the first thing a click finds
     S.gWork = el('g', { id: 'wd-work' }, S.world);
     S.gTL = el('g', { 'pointer-events': 'none' }, S.world);
@@ -337,7 +549,8 @@ window.SIGNOMY_WORLD = (function () {
     S.tl = h('div', { 'class': 'wd-ov tl' }, [
       h('div', { 'class': 'wd-glass wd-card' }, [h('small', { text: 'Kingdom map' }), h('span', { text: 'live object projection' })]),
       h('div', { 'class': 'wd-glass wd-card' }, [h('small', { text: 'Pulse' }), h('span', { text: 'on · 24h activity' })]),
-      S.meshCard = h('div', { 'class': 'wd-glass wd-card', 'data-testid': 'mesh-card' }, [h('small', { text: 'Governance mesh' }), h('span', { text: '…' })])
+      S.meshCard = h('div', { 'class': 'wd-glass wd-card', 'data-testid': 'mesh-card' }, [h('small', { text: 'Governance mesh' }), h('span', { text: '…' })]),
+      S.skyCard = h('div', { 'class': 'wd-glass wd-card', 'data-testid': 'sky-card', style: 'display:none;max-width:260px' }, [h('small', { text: 'Seeds as stars' }), h('span', { text: '…' })])
     ]);
     S.lvl = h('div', { 'class': 'wd-glass wd-lvl', 'data-testid': 'world-level', text: 'Ecosystem' });
     S.zoom = h('div', { 'class': 'wd-glass wd-zoom' }, [
@@ -385,6 +598,8 @@ window.SIGNOMY_WORLD = (function () {
     rad('wd-glG', [[0, '#ffe2a0', 0.95], [0.45, '#C7A35A', 0.4], [1, '#C7A35A', 0]]);
     rad('wd-glGr', [[0, '#d8f5e0', 0.85], [0.5, '#6FA580', 0.32], [1, '#6FA580', 0]]);
     rad('wd-glB', [[0, '#cfe3ff', 0.95], [0.45, '#5F95D0', 0.42], [1, '#5F95D0', 0]]);
+    rad('wd-skR', [[0, '#fff0c8', 0.95], [0.22, '#ffe2a0', 0.5], [0.55, '#C7A35A', 0.16], [1, '#C7A35A', 0]]);
+    rad('wd-skH', [[0, '#ffffff', 0.9], [0.3, '#dfe9e1', 0.4], [1, '#dfe9e1', 0]]);
     rad('wd-dome', [[0, '#f2fff6', 1], [0.55, '#9cc8a8', 1], [1, '#3e6b4c', 1]], '35%', '30%', '75%');
     rad('wd-glO', [[0, '#ffe2bd', 0.95], [0.5, '#D0924F', 0.35], [1, '#D0924F', 0]]);
     rad('wd-shadow', [[0, '#000', 0.85], [0.7, '#000', 0.35], [1, '#000', 0]]);
@@ -480,8 +695,14 @@ window.SIGNOMY_WORLD = (function () {
       el('polyline', { points: pts([corner(t.x, t.y, 4, 1, lift), corner(t.x, t.y, 5, 1, lift), corner(t.x, t.y, 0, 1, lift)]), fill: 'none', stroke: 'rgba(255,255,255,.16)', 'stroke-width': 0.9 }, g);
       if (!frontier) el('polygon', { points: pts(COR.map(function (c, i) { return corner(t.x, t.y, i, 0.8, lift); })), fill: 'none', stroke: 'rgba(0,0,0,.2)', 'stroke-width': 0.6 }, g);
       else el('polygon', { points: pts(COR.map(function (c, i) { return corner(t.x, t.y, i, 1, lift); })), fill: 'url(#wd-hatch)', opacity: 0.55 }, g);
-      // activity light: the district's pulse on its live tiles
-      if (!frontier && t.status === 'live' && d && d.pulse_24h) {
+      // activity light: the district's pulse on its live tiles, or, where 6A can attribute the surface, the tile's OWN Seeds
+      var own = tileAct(t);
+      if (own && !frontier) {
+        var fr = M.maxAct30 > 0 ? own.seeds_30d / M.maxAct30 : 0;
+        if (t.status === 'live' && (own.pulse_24h || own.seeds_30d > 0)) el('ellipse', { cx: t.x, cy: t.y - lift, rx: R0 * 1.05, ry: R0 * 1.05 * SQ, fill: 'url(#wd-gl-' + did + ')', opacity: Math.min(0.85, 0.2 + 0.55 * fr + (own.pulse_24h ? 0.1 : 0)).toFixed(2) }, g);
+        // brightness of the top face follows the tile's own 30-day Seeds; a quiet attributed tile is slightly dimmer
+        el('polygon', { points: pts(COR.map(function (c, i) { return corner(t.x, t.y, i, 1, lift); })), fill: own.seeds_30d > 0 ? 'rgba(255,255,255,' + (0.03 + 0.15 * fr).toFixed(3) + ')' : 'rgba(0,0,0,.14)', 'pointer-events': 'none' }, g);
+      } else if (!frontier && t.status === 'live' && d && d.pulse_24h) {
         var inten = 0.3 + 0.4 * (isNum(d.active_agents_30d) ? d.active_agents_30d / pulseMax : 0);
         el('ellipse', { cx: t.x, cy: t.y - lift, rx: R0 * 1.05, ry: R0 * 1.05 * SQ, fill: 'url(#wd-gl-' + did + ')', opacity: Math.min(0.8, inten).toFixed(2) }, g);
       }
@@ -524,6 +745,7 @@ window.SIGNOMY_WORLD = (function () {
     drawLabels();
     drawSel();
     buildMini();
+    drawSky();
     buildLegend();
     // fog over the frontier (a single soft ellipse over its largest group)
     var fd = M.dist['D-31'];
@@ -554,7 +776,7 @@ window.SIGNOMY_WORLD = (function () {
     else bh = 2.5;
     var bsc = land ? 0.58 : 0.5;
     prism(g, t.x, t.y, bsc, lift, bh, fills, { topEdge: 'rgba(255,255,255,.28)' });
-    if (t.status === 'live') windows(g, t, bsc, lift, bh, !!(d && d.pulse_24h));
+    if (t.status === 'live') windows(g, t, bsc, lift, bh, tilePulse(t, d));
     if (t.status === 'live') motif(g, t, bsc, lift + bh, did);
     if (t.status === 'wip') {
       var tc2 = COR.map(function (c, i) { return corner(t.x, t.y, i, 0.5, lift + bh); });
@@ -713,9 +935,17 @@ window.SIGNOMY_WORLD = (function () {
       [sw('border-top:2px dotted #6FA580;height:2px;margin-bottom:3px'), 'Governance mesh'],
       [sw('border:1px dashed #9CC3F0;border-radius:50%'), 'Suggested to you']
     ];
+    if (W.layers.seeds) rows.splice(1, 0, [sw('background:linear-gradient(#d4ecdb,#4f7a5c);height:14px'), 'Tile height: its own Seeds where known']);
+    var st = wantSky() ? skyStat() : null;
+    if (st && skyVisible()) {
+      rows.push([sw('background:radial-gradient(#fff3cf 28%,rgba(255,226,160,.25) 55%,transparent 72%);border-radius:50%;width:12px;height:12px'), 'Root Seed star']);
+      rows.push([sw('background:#dfe9e1;border-radius:50%;width:5px;height:5px;margin:0 3.5px;box-shadow:0 0 6px #dfe9e1'), 'Secondary Seed star']);
+      rows.push([sw('border-top:1px solid #dfe9e1;height:1px;margin-bottom:3px'), W.K && W.K.linked ? 'Lineage: parent to child' : 'Lineage: none recorded yet']);
+    }
     L.appendChild(h('summary', { text: 'World · legend' }));
     L.appendChild(h('div', { 'class': 'wd-lgp' }, [['MISSION', '#5F95D0'], ['MARKET', '#D0924F'], ['GOV', '#B9A8EA'], ['SEED', '#6FA580']].map(function (x) { return h('span', { style: 'color:' + x[1] + ';border-color:' + x[1], text: x[0] }); })));
     var g = h('div', { 'class': 'wd-lg' }, rows.map(function (r) { return h('span', {}, [r[0], r[1]]); }));
+    if (st) g.appendChild(h('div', { 'class': 'wd-lg-note', 'data-testid': 'sky-note', text: st.note }));
     g.appendChild(h('div', { 'class': 'wd-lg-note', text: 'Derived, read-only. A district is a projection label, not an Entity Node, so no Node is drawn here. Empty reads empty: no sample numbers.' }));
     L.appendChild(g);
   }
@@ -822,6 +1052,7 @@ window.SIGNOMY_WORLD = (function () {
     function hit(e) {
       var t = e.target && e.target.closest ? e.target : null; if (!t) return null;
       var w = t.closest('[data-work]'); if (w) return { kind: 'work', id: w.getAttribute('data-work') };
+      var sr = t.closest('[data-star]'); if (sr) return { kind: 'star', id: sr.getAttribute('data-star') };
       var d = t.closest('[data-dist]'); if (d) return { kind: 'dist', id: d.getAttribute('data-dist') };
       var tl = t.closest('[data-tile]'); if (tl) return { kind: 'tile', id: tl.getAttribute('data-tile') };
       return null;
@@ -846,7 +1077,11 @@ window.SIGNOMY_WORLD = (function () {
         return;
       }
       var ht = hit(e), key = ht ? ht.kind + ':' + ht.id : '';
-      if (key !== W.hover) { W.hover = key; drawHover(ht && ht.kind !== 'work' ? ht.id : '', ht ? ht.kind : ''); }
+      if (key !== W.hover) {
+        W.hover = key; drawHover(ht && ht.kind !== 'work' && ht.kind !== 'star' ? ht.id : '', ht ? ht.kind : '');
+        var sh = ht && ht.kind === 'star' ? ht.id : '';
+        if (sh !== W.starHov) { W.starHov = sh; drawSkyMarks(); }
+      }
       if (ht) showTip(ht, e); else hideTip();
     });
     function up(e) {
@@ -856,7 +1091,7 @@ window.SIGNOMY_WORLD = (function () {
       if (np === 0) down = null;
     }
     svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
-    svg.addEventListener('pointerleave', function () { hideTip(); W.hover = ''; drawHover('', ''); });
+    svg.addEventListener('pointerleave', function () { hideTip(); W.hover = ''; drawHover('', ''); if (W.starHov) { W.starHov = ''; drawSkyMarks(); } });
     svg.addEventListener('keydown', function (e) {
       var s = size(), k = e.key;
       if (k === '+' || k === '=') { e.preventDefault(); zoomBy(1.5); }
@@ -873,6 +1108,7 @@ window.SIGNOMY_WORLD = (function () {
   }
   function clickHit(h0) {
     if (h0.kind === 'work') selectWork(h0.id);
+    else if (h0.kind === 'star') selectStar(h0.id);
     else if (h0.kind === 'dist') selectDistrict(h0.id, true);
     else selectTile(h0.id);
   }
@@ -897,9 +1133,13 @@ window.SIGNOMY_WORLD = (function () {
     if (ht.kind === 'tile') {
       t = M.byId[ht.id]; d = M.dist[t.district];
       var wk = workFor(t.id).length;
-      return { k: t.district + ' · ' + (d ? d.label : ''), b: t.kind === 'frontier' ? 'Unclaimed Frontier' : t.label, s: (t.kind === 'frontier' ? 'Nothing claimed here yet' : t.status + (t.kind === 'planned' ? ' · planned tower' : '') + (t.surface ? ' · ' + t.surface : '')) + (wk ? ' · ' + plural(wk, 'open item') : '') };
+      return { k: t.district + ' · ' + (d ? d.label : ''), b: t.kind === 'frontier' ? 'Unclaimed Frontier' : t.label, s: (t.kind === 'frontier' ? 'Nothing claimed here yet' : t.status + (t.kind === 'planned' ? ' · planned tower' : '') + (t.surface ? ' · ' + t.surface : '')) + (wk ? ' · ' + plural(wk, 'open item') : '') + (tileAct(t) ? ' · ' + plural(tileAct(t).seeds, 'Seed') + ' here' : '') };
     }
     if (ht.kind === 'dist') { d = M.dist[ht.id]; return { k: d.id + ' · ' + d.zone, b: d.label, s: d.blurb }; }
+    if (ht.kind === 'star') {
+      var sr = starById(ht.id), sd = sr && M.dist[sr.did]; if (!sr) return null;
+      return { k: (sr.kind === 'root' ? 'Root Seed · star' : 'Seed · star') + ' · ' + (sd ? sd.id : sr.did), b: sr.id, s: String(sr.src || 'seed').replace(/_/g, ' ') + (sd ? ' · ' + sd.label : '') + (sr.day ? ' · ' + sr.day : '') + (sr.parents.length || sr.kids.length ? ' · ' + sr.parents.length + ' parent, ' + sr.kids.length + ' child' : ' · no parent link recorded') };
+    }
     w = findWork(ht.id);
     return w ? { k: markerColors(w).label + ' · ' + w.id, b: w.title, s: (w.status || '') + (isSuggested(w) ? ' · suggested to you (fit, not eligibility)' : '') } : null;
   }
@@ -916,34 +1156,35 @@ window.SIGNOMY_WORLD = (function () {
   // ── selection ─────────────────────────────────────────────────────────────
   function openInspectorOnPhone() { if (window.matchMedia && window.matchMedia('(max-width:1180px)').matches) document.body.classList.add('insp-open'); }
   function afterSelect(fly) {
-    drawSel(); selectionLoads(); report(true); renderAll(); announce();
+    drawSkyMarks(); drawSel(); selectionLoads(); report(true); renderAll(); announce();
     var k = selKind(), t = k === 'tile' ? W.M.byId[W.sel] : null;
     if (t && W.stage && W.stage.isConnected) { if (fly) focusTile(t); else ensureVisible(t); }
   }
   function selectTile(id, fly) {
     if (!W.M || !W.M.byId[id]) return;
-    W.sel = id; W.node = ''; openInspectorOnPhone(); afterSelect(fly);
+    W.sel = id; W.node = ''; W.starSel = ''; openInspectorOnPhone(); afterSelect(fly);
   }
   function selectDistrict(id, fly) {
     if (!W.M || !W.M.dist[id]) return;
-    W.sel = id; W.node = ''; openInspectorOnPhone(); afterSelect(false);
+    W.sel = id; W.node = ''; W.starSel = ''; openInspectorOnPhone(); afterSelect(false);
     if (fly && W.stage && W.stage.isConnected) focusDistrict(id);
   }
   function selectWork(id) {
     if (!SAFE_ID.test(String(id))) return;
-    W.sel = id; W.node = ''; openInspectorOnPhone(); afterSelect(false);
+    W.sel = id; W.node = ''; W.starSel = ''; openInspectorOnPhone(); afterSelect(false);
     var w = findWork(id), t = w && W.M.byId[w.tile]; if (t && W.stage && W.stage.isConnected) ensureVisible(t);
   }
   function selectNode(id) {
     if (!SAFE_ID.test(String(id))) return;
-    W.node = id; loadNodeDetail(id); openInspectorOnPhone(); report(true); renderAll();
+    W.node = id; W.starSel = ''; drawSkyMarks(); loadNodeDetail(id); openInspectorOnPhone(); report(true); renderAll();
   }
   function clearSelection() {
-    W.sel = ''; W.node = ''; drawSel(); report(true); renderAll(); announce();
+    W.sel = ''; W.node = ''; W.starSel = ''; drawSkyMarks(); drawSel(); report(true); renderAll(); announce();
   }
   function announce() {
     if (!W.S || !W.S.live) return;
     var k = selKind(), s = '';
+    if (W.starSel && starById(W.starSel)) { var sa = starById(W.starSel); W.S.live.textContent = starLabel(sa) + ', ' + (W.M.dist[sa.did] || {}).label + ' district, ' + (sa.parents.length || sa.kids.length ? sa.parents.length + ' parent, ' + sa.kids.length + ' child' : 'no parent link recorded'); return; }
     if (k === 'tile') { var t = W.M.byId[W.sel]; s = (t.kind === 'frontier' ? 'Unclaimed Frontier tile' : t.label + ', ' + t.status) + ', district ' + (W.M.dist[t.district] || {}).label; }
     else if (k === 'district') s = W.M.dist[W.sel].label + ' district';
     else if (k === 'work') { var w = findWork(W.sel); s = markerColors(w).label + ' ' + w.title; }
@@ -1029,6 +1270,11 @@ window.SIGNOMY_WORLD = (function () {
       var b = h('button', { 'class': 'wd-lay' + (on ? ' on' : ''), 'data-layer': l.id, 'aria-pressed': on ? 'true' : 'false', disabled: disabled ? true : null, title: disabled ? 'Sign in to see work Switchboard suggests to you' : (l.note || null), onclick: function () { toggleLayer(l.id); } },
         [h('span', {}, [l.label, l.ext ? h('em', { text: l.ext }) : null]), h('span', { text: disabled ? 'SIGN IN' : on ? 'ON' : 'OFF' })]);
       ll.appendChild(b);
+      if (l.id === 'seeds') {
+        var sOn = !!W.stars && !!W.layers.seeds;
+        ll.appendChild(h('button', { 'class': 'wd-lay wd-sub' + (sOn ? ' on' : ''), role: 'switch', 'aria-checked': sOn ? 'true' : 'false', 'data-testid': 'sky-switch', disabled: W.layers.seeds ? null : true, title: 'Each public Seed as a star above its district. A sub-switch of the Seeds layer.', onclick: toggleStars },
+          [h('span', { text: 'Seeds as stars' }), h('span', { text: !W.layers.seeds ? 'NEEDS SEEDS' : sOn ? 'ON' : 'OFF' })]));
+      }
     });
     host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: 'World layers' }), ll,
       h('p', { 'class': 'side-note', style: 'margin-top:8px', text: 'Economy shows counts only, and none under five. It never shows amounts.' })]));
@@ -1115,6 +1361,7 @@ window.SIGNOMY_WORLD = (function () {
       if (l.needs && !signedIn()) return;
       var on = !!W.layers[l.id];
       S.chips.appendChild(h('button', { 'class': on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', text: l.label, onclick: function () { toggleLayer(l.id); } }));
+      if (l.id === 'seeds' && on) S.chips.appendChild(h('button', { 'class': W.stars ? 'on' : '', 'aria-pressed': W.stars ? 'true' : 'false', 'data-testid': 'sky-chip', text: 'Stars', onclick: toggleStars }));
     });
   }
 
@@ -1374,6 +1621,10 @@ window.SIGNOMY_WORLD = (function () {
     host.appendChild(h('div', { 'class': 'ins-sub', text: t.id + ' · hex ' + t.col + ',' + t.row + (d ? ' · ' + d.label.toUpperCase() : '') }));
     host.appendChild(irow('Status', frontier ? 'Unclaimed' : t.status, frontier ? 'Nothing is claimed on this tile.' : (t.kind === 'planned' ? 'A planned tower: the route exists, the surface is not live.' : 'From the page registry.')));
     host.appendChild(irow('Surface', t.surface || '—', t.surface ? 'Where this tile leads.' : null));
+    if (!frontier && W.layers.seeds) {
+      var ta = tileAct(t);
+      host.appendChild(irow('Seeds here', ta ? plural(ta.seeds, 'Seed') : '—', ta ? ta.seeds_30d + ' in the last 30 days · ' + (ta.pulse_24h ? 'active in 24h' : 'quiet in 24h') + '. This surface’s own Seeds set its height and light.' : 'No per-tile Seed source for this surface. Its height and light use the district value.'));
+    }
     var tw = workFor(t.id);
     var acts = h('div', { 'class': 'acts ec-acts' });
     if (!frontier) acts.appendChild(routeAct('Open ' + t.label, t.surface, 'enter'));
@@ -1427,7 +1678,8 @@ window.SIGNOMY_WORLD = (function () {
     host.appendChild(irow('Layers on', LAYERS.filter(function (l) { return W.layers[l.id] && !(l.needs && !signedIn()); }).map(function (l) { return l.label; }).join(' · ') || 'none'));
     grp(host, 'How to read it');
     host.appendChild(h('ul', { 'class': 'rk-ul', style: 'margin-top:8px' }, [
-      h('li', { text: 'Height: tile status, plus the district’s Seeds on a log scale.' }),
+      h('li', { text: 'Height: tile status, plus Seeds on a log scale. A tile with its own Seeds uses them; any other uses its district’s.' }),
+      h('li', { text: 'Stars: each public Seed floats above its district. Big gold = Root Seed. Lines only where a parent is recorded.' }),
       h('li', { text: 'Light: the district had activity in the last 24 hours.' }),
       h('li', { text: 'Beams: open work. Blue diamonds are missions, discs are KA§§A posts.' }),
       h('li', { text: 'Fog: the unclaimed Frontier. Dashed scaffolds are planned towers.' })]));
@@ -1443,6 +1695,8 @@ window.SIGNOMY_WORLD = (function () {
     host.appendChild(h('button', { 'class': 'insp-close', 'aria-label': 'Close inspector', text: '✕', onclick: function () { document.body.classList.remove('insp-open'); } }));
     host.appendChild(h('span', { 'class': 'lbl', text: 'Inspector' }));
     if (W.node) { inspectNode(host); return; }
+    var star = skyVisible() && W.starSel ? starById(W.starSel) : null;
+    if (star) { inspectSeed(host, star); districtRows(host, W.M.dist[star.did]); entryPoints(host, W.M.dist[star.did]); notes(host); return; }
     var k = selKind();
     if (k === 'tile') inspectTile(host, W.M.byId[W.sel]);
     else if (k === 'district') inspectDistrict(host, W.M.dist[W.sel]);
@@ -1517,7 +1771,7 @@ window.SIGNOMY_WORLD = (function () {
       parseParams(ctx.params || {});
       document.body.classList.add('wd-on');
       document.body.classList.toggle('wd-rm', reduced());
-      W.map = undefined; W.M = null; W.work = undefined; W.nodes = undefined; W.sugRefs = null; W.dist = {}; W.nodeD = {};
+      W.map = undefined; W.M = null; W.sky = undefined; W.K = null; W.starSel = ''; W.starHov = ''; W.work = undefined; W.nodes = undefined; W.sugRefs = null; W.dist = {}; W.nodeD = {};
       if (W.S) { W.S.fitted = false; W.S.userMoved = false; }
       document.title = 'SIGNOMY — World';
       loadMap(); loadWork(); loadSuggest(); loadNodes();

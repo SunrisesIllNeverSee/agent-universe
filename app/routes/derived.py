@@ -188,11 +188,12 @@ def _parse_layers(raw: str | None) -> list[str] | None:
 
 
 @router.get("/api/world/map")
-def world_map(request: Request, layers: str | None = None):
+def world_map(request: Request, layers: str | None = None, sky: bool = False):
     """Districts, hex tiles and layers for the World / hex map. ECONOMY is off unless asked for and
-    is suppressed (no number) below the configured floor."""
+    is suppressed (no number) below the configured floor. ``sky=true`` adds the Seeds-as-stars list
+    (public Seed fields only, capped, newest first); ``tile_activity`` rides with the seeds layer."""
     _rate_public(request)
-    return world.world_map(_snap(), _parse_layers(layers))
+    return world.world_map(_snap(), _parse_layers(layers), with_sky=sky)
 
 
 @router.get("/api/world/districts/{district_id}")

@@ -116,3 +116,6 @@ PUBLIC_DISTRICT_FIELDS = (
     "active_agents_30d", "pulse_24h",
 )
 PUBLIC_TILE_FIELDS = ("id", "hex", "label", "district", "surface", "kind", "status")
+# Seeds-as-stars (World sky): public Seed fields only. No creator, no amounts, no metadata, no free text.
+PUBLIC_STAR_FIELDS = ("id", "kind", "district_id", "created_day", "recent", "parent_ids", "source_type")
+PUBLIC_TILE_ACTIVITY_FIELDS = ("seeds", "seeds_30d", "pulse_24h")
