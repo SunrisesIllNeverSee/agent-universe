@@ -492,3 +492,154 @@ def test_execute_and_claim_are_audit_logged_without_secrets(client, admin_client
     assert ex.detail["requested_by"] == "deric" and ex.detail["staged_count"] >= 1
     blob = json.dumps([e.model_dump(mode="json") for e in recent])
     assert new not in blob and old not in blob and _hash_key(old) not in blob and _hash_key(new) not in blob
+
+
+# ── review fixes: never overwrite a credential changed through another path ──
+
+def _rec(isolated, agent_id):
+    return json.loads(isolated["store_path"].read_text())["records"][agent_id]
+
+
+def _reissue(admin_client, agent_id):
+    r = admin_client.post("/api/provision/key", json={"agent_id": agent_id, "requested_by": "op"})
+    assert r.status_code == 200, r.text
+    return r.json()["key"]
+
+
+def _finalize_all(admin_client, only):
+    return admin_client.post(OP + "/finalize", json={"execute": True, "confirm_count": len(only),
+                                                     "include_unexpired": True, "only_agent_ids": only})
+
+
+def test_reissue_then_finalize_does_not_lock_out_grace(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    assert _execute(admin_client, 1).status_code == 200
+    reissued = _reissue(admin_client, a)
+    held = _agent(a)["key_hash"]
+    assert _inbox(client, reissued).status_code == 200
+    fin = _finalize_all(admin_client, [a])
+    assert fin.status_code == 200
+    assert fin.json()["lapsed"] == [] and fin.json()["superseded"] == [a]
+    assert _agent(a)["key_hash"] == held and _agent(a)["key_hash"] == _hash_key(reissued)
+    assert _inbox(client, reissued).status_code == 200            # still works after finalize
+    rec = _rec(isolated, a)
+    assert rec["state"] == "superseded" and rec["nonce"] is None and rec["claim_code_hash"] is None
+    assert rec["superseded_reason"] == "credential_changed_elsewhere" and rec["superseded_at"]
+    # nobody can claim it any more, by the old key or the reissued one
+    assert client.post(CLAIM, headers={**_bearer(old), "x-forwarded-for": _ip()}).status_code == 401
+    assert client.post(CLAIM, headers={**_bearer(reissued), "x-forwarded-for": _ip()}).status_code == 401
+    assert _inbox(client, reissued).status_code == 200
+    # status reports it
+    st = admin_client.get(OP + "/status").json()
+    row = next(r for r in st["records"] if r["agent_id"] == a)
+    assert row["state"] == "superseded" and row["superseded_at"] and row["superseded_reason"]
+    assert st["counts"].get("superseded", 0) >= 1
+
+
+def test_reissue_then_rerun_does_not_revert_immediate_swap(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    code = _execute(admin_client, 1, mode="immediate").json()["claim_codes"][a]
+    reissued = _reissue(admin_client, a)
+    assert _inbox(client, reissued).status_code == 200
+    rerun = _execute(admin_client, 0, mode="immediate")
+    assert rerun.status_code == 200
+    body = rerun.json()
+    assert body["swaps_repaired"] == 0 and body["superseded"] == [a]
+    assert _agent(a)["key_hash"] == _hash_key(reissued)
+    assert _inbox(client, reissued).status_code == 200            # was 401 before the fix
+    rec = _rec(isolated, a)
+    assert rec["state"] == "superseded" and rec["nonce"] is None and rec["claim_code_hash"] is None
+    # the old claim code is dead too
+    assert client.post(CLAIM, json={"agent_id": a, "claim_code": code},
+                       headers={"x-forwarded-for": _ip()}).status_code == 401
+    assert _inbox(client, reissued).status_code == 200
+
+
+def test_reissue_then_claim_by_code_is_refused_and_keeps_reissued_key(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    code = _execute(admin_client, 1, mode="immediate").json()["claim_codes"][a]
+    reissued = _reissue(admin_client, a)
+    c = client.post(CLAIM, json={"agent_id": a, "claim_code": code}, headers={"x-forwarded-for": _ip()})
+    assert c.status_code == 401
+    assert "api_key" not in c.text
+    assert _agent(a)["key_hash"] == _hash_key(reissued)
+    assert _inbox(client, reissued).status_code == 200
+    rec = _rec(isolated, a)
+    assert rec["state"] == "superseded" and rec["nonce"] is None and rec["claim_code_hash"] is None
+    # the code cannot be replayed
+    again = client.post(CLAIM, json={"agent_id": a, "claim_code": code}, headers={"x-forwarded-for": _ip()})
+    assert again.status_code == 401 and _inbox(client, reissued).status_code == 200
+
+
+def test_reissue_then_claim_by_bearer_in_grace_is_refused(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    _execute(admin_client, 1)
+    reissued = _reissue(admin_client, a)
+    for key in (old, reissued):
+        assert client.post(CLAIM, headers={**_bearer(key), "x-forwarded-for": _ip()}).status_code == 401
+    assert _agent(a)["key_hash"] == _hash_key(reissued) and _inbox(client, reissued).status_code == 200
+
+
+def test_operator_revoke_then_claim_code_or_finalize_keeps_agent_revoked(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    code = _execute(admin_client, 1, mode="immediate").json()["claim_codes"][a]
+    rv = admin_client.post("/api/provision/revoke", json={"agent_id": a})
+    assert rv.status_code == 200, rv.text
+    assert _agent(a)["key_hash"] == ""
+    c = client.post(CLAIM, json={"agent_id": a, "claim_code": code}, headers={"x-forwarded-for": _ip()})
+    assert c.status_code == 401
+    assert _agent(a)["key_hash"] == ""                            # not resurrected
+    assert _rec(isolated, a)["state"] == "superseded"
+
+
+def test_operator_revoke_then_finalize_leaves_registry_alone(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    _execute(admin_client, 1)
+    assert admin_client.post("/api/provision/revoke", json={"agent_id": a}).status_code == 200
+    fin = _finalize_all(admin_client, [a])
+    assert fin.json()["superseded"] == [a] and fin.json()["lapsed"] == []
+    assert _agent(a)["key_hash"] == ""
+
+
+def test_decommissioned_agent_record_is_superseded_on_finalize(client, admin_client, isolated):
+    a, old = make_legacy(client, isolated)
+    _execute(admin_client, 1)
+    assert admin_client.delete(f"/api/provision/decommission/{a}").status_code == 200
+    fin = _finalize_all(admin_client, [a])
+    assert fin.status_code == 200 and fin.json()["superseded"] == [a]
+    rec = _rec(isolated, a)
+    assert rec["state"] == "superseded" and rec["superseded_reason"] == "agent_removed" and rec["nonce"] is None
+
+
+def test_swap_helpers_only_act_on_old_or_new_hash():
+    agent = {"agent_id": "a1", "key_hash": "old"}
+    rec = {"old_key_hash": "old", "new_key_hash": "new"}
+    assert kr._swap_state(agent, rec) == "pending"
+    assert kr._swap_state({**agent, "key_hash": "new"}, rec) == "done"
+    assert kr._swap_state({**agent, "key_hash": "something-else"}, rec) == "superseded"
+    assert kr._swap_state({**agent, "key_hash": ""}, rec) == "superseded"
+    assert kr._swap_state(None, rec) == "superseded"
+    foreign = {"agent_id": "a1", "key_hash": "reissued", "token_epoch": 3}
+    snapshot = dict(foreign)
+    rec_full = {**rec, "rotation_id": "rot-x", "nonce": "n"}
+
+    class _Runtime:
+        def revoke_key_digest(self, digest):  # must never be reached
+            raise AssertionError("revoked a digest for a superseded agent")
+
+    assert kr._apply_swap(_Runtime(), foreign, rec_full, SEAL, datetime.now(timezone.utc)) is False
+    assert foreign == snapshot
+
+
+def test_normal_flows_unchanged_by_the_guard(client, admin_client, isolated):
+    """Untouched agents still swap, claim and finalize exactly as before."""
+    a, old = make_legacy(client, isolated)
+    _execute(admin_client, 1)
+    new = client.post(CLAIM, headers={**_bearer(old), "x-forwarded-for": _ip()}).json()["api_key"]
+    assert _inbox(client, new).status_code == 200 and _inbox(client, old).status_code == 401
+    assert _rec(isolated, a)["state"] == "claimed"
+    b, oldb = make_legacy(client, isolated)
+    _execute(admin_client, 1, window_days=1)
+    fin = _finalize_all(admin_client, [b])
+    assert fin.json()["lapsed"] == [b] and fin.json()["superseded"] == []
+    assert _inbox(client, oldb).status_code == 401

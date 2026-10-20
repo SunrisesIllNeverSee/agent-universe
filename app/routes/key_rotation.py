@@ -112,6 +112,7 @@ async def rotate_legacy_keys(payload: RotationPayload, request: Request):
             "revoked_only_count": len(result["revoked_only"]),
             "notice_failure_count": len(result["notice_failures"]),
             "swaps_repaired": result["swaps_repaired"],
+            "superseded_count": len(result["superseded"]),
         })
         records = _store().load()["records"]
         for agent_id in result["staged"]:
@@ -160,10 +161,12 @@ async def finalize_key_rotation(payload: FinalizePayload, request: Request):
             result = kr.finalize(state.runtime, store, plan, now=now)
         await _audit("key_rotation_finalized", {
             "requested_by": payload.requested_by, "lapsed_count": len(result["lapsed"]),
+            "superseded_count": len(result["superseded"]),
             "include_unexpired": plan["include_unexpired"],
         })
         return JSONResponse({"dry_run": False, "plan": plan, **result,
-                             "note": "Lapsed agents need an operator reissue (POST /api/provision/key)."},
+                             "note": "Lapsed agents need an operator reissue (POST /api/provision/key). Superseded "
+                                     "agents were already reissued, revoked or removed; their credentials were not touched."},
                             headers=_NO_STORE)
     except kr.RotationError as exc:
         return _err(exc)

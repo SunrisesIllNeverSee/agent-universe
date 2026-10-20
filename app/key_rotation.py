@@ -25,6 +25,11 @@ DESIGN (all operator-gated, nothing runs on its own):
 * Plaintext keys and claim codes are never written to disk, the inbox, the audit ledger or logs.
 * Idempotent: an agent with a rotation record is never staged twice; a re-run only repairs
   half-applied swaps and re-queues inbox notices that failed.
+* Never overwrites a credential it did not stage over. The registry is touched only while the
+  agent's current ``key_hash`` is the record's ``old_key_hash`` (swap pending) or its
+  ``new_key_hash`` (swap done). Any other value means the operator reissued, revoked or
+  decommissioned the agent by another path; the record is then marked ``superseded``, its nonce
+  and claim code are erased, and the registry is left exactly as the operator left it.
 """
 from __future__ import annotations
 
@@ -62,6 +67,8 @@ SWAPPED = "swapped"                  # immediate: new key live, not yet shown
 CLAIMED = "claimed"                  # new key shown once, nonce erased
 LAPSED = "lapsed"                    # window ended unclaimed, nonce erased, operator must reissue
 REVOKED_INACTIVE = "revoked_inactive"  # inactive agent: old hash revoked, no new key issued
+SUPERSEDED = "superseded"            # operator changed the credential another way (reissue, revoke,
+                                     # decommission); tool stands down, nonce erased, registry untouched
 OPEN_STATES = (STAGED, SWAPPED)
 
 _store_lock = Lock()
@@ -244,20 +251,52 @@ def _find_agent(runtime: Any, agent_id: str) -> dict | None:
     return next((a for a in runtime.registry if isinstance(a, dict) and a.get("agent_id") == agent_id), None)
 
 
-def _apply_swap(runtime: Any, agent: dict, rec: dict, secret: str, now: datetime) -> None:
+def _swap_state(agent: dict | None, rec: dict) -> str:
+    """Where the registry credential stands relative to a rotation record.
+
+    ``pending``: still the old hash, a swap may be applied. ``done``: already the new hash.
+    ``superseded``: anything else (reissued, revoked to empty, changed by hand) or the agent is
+    gone (decommissioned). Only ``pending`` and ``done`` may be acted on."""
+    if agent is None:
+        return "superseded"
+    current = agent.get("key_hash")
+    if current == rec.get("new_key_hash"):
+        return "done"
+    if current == rec.get("old_key_hash"):
+        return "pending"
+    return "superseded"
+
+
+def _supersede(rec: dict, now: datetime, reason: str = "credential_changed_elsewhere") -> None:
+    """Stand down: erase nonce and claim code, record why. Never touches the registry."""
+    _erase(rec)
+    rec["state"] = SUPERSEDED
+    rec["superseded_at"] = now.isoformat()
+    rec["superseded_reason"] = reason
+
+
+def _apply_swap(runtime: Any, agent: dict, rec: dict, secret: str, now: datetime) -> bool:
     """Revoke the old hash, install the new hash, bump the token epoch. Idempotent: a second call
-    with the same record leaves the registry as it is. Does not persist; callers persist once."""
+    with the same record leaves the registry as it is. Does not persist; callers persist once.
+
+    Returns True when the agent now holds (or already held) the staged new key, False when the
+    agent's credential is neither the record's old nor new hash. In that case NOTHING is changed
+    and the caller must mark the record superseded."""
+    state_now = _swap_state(agent, rec)
+    if state_now == "superseded":
+        return False
     key = derive_key(secret, agent["agent_id"], rec["rotation_id"], rec["nonce"])
     if hash_key(key) != rec["new_key_hash"]:
         raise RotationError(500, "seal secret does not match the staged record; refusing to swap")
-    if agent.get("key_hash") == rec["new_key_hash"]:
-        return
+    if state_now == "done":
+        return True
     runtime.revoke_key_digest(rec["old_key_hash"])
     agent["key_hash"] = rec["new_key_hash"]
     agent["key_prefix"] = key[:12] + "***"
     agent["key_bits"] = 256
     agent["key_issued_at"] = now.isoformat()
     agent["token_epoch"] = int(agent.get("token_epoch", 0)) + 1
+    return True
 
 
 def _erase(rec: dict) -> None:
@@ -378,8 +417,11 @@ def execute(
 
         for digest in revoke_digests:
             runtime.revoke_key_digest(digest)
-        repaired = reconcile(runtime, data, secret, now)
+        superseded: list[str] = []
+        repaired = reconcile(runtime, data, secret, now, superseded)
         runtime.persist_registry()
+        if superseded:
+            store.save(data)
 
         # Notices: new batch plus any earlier ones that failed to queue.
         notice_failures: list[str] = []
@@ -403,21 +445,30 @@ def execute(
         "staged": staged,
         "revoked_only": revoked_only,
         "swaps_repaired": repaired,
+        "superseded": superseded,
         "notice_failures": notice_failures,
         "claim_codes": claim_codes,
     }
 
 
-def reconcile(runtime: Any, data: dict, secret: str, now: datetime) -> int:
-    """Finish half-applied immediate swaps (crash between store write and registry write)."""
+def reconcile(runtime: Any, data: dict, secret: str, now: datetime,
+              superseded: list[str] | None = None) -> int:
+    """Finish half-applied immediate swaps (crash between store write and registry write).
+    A record whose agent now holds some other credential (reissued, revoked, decommissioned) is
+    marked superseded instead; the registry is left alone. Their ids are appended to ``superseded``."""
     fixed = 0
     for agent_id, rec in data["records"].items():
         if rec.get("state") != SWAPPED or not rec.get("nonce"):
             continue
         agent = _find_agent(runtime, agent_id)
-        if agent is not None and agent.get("key_hash") != rec["new_key_hash"]:
+        verdict = _swap_state(agent, rec)
+        if verdict == "pending":
             _apply_swap(runtime, agent, rec, secret, now)
             fixed += 1
+        elif verdict == "superseded":
+            _supersede(rec, now, "agent_removed" if agent is None else "credential_changed_elsewhere")
+            if superseded is not None:
+                superseded.append(agent_id)
     return fixed
 
 
@@ -438,9 +489,12 @@ def build_finalize_plan(store: RotationStore, now: datetime, include_unexpired: 
 def finalize(runtime: Any, store: RotationStore, plan: dict, *, now: datetime) -> dict:
     """Close unclaimed rotations: revoke any still-live old hash, install an unrecoverable new
     hash, erase nonce and claim code. The agent then needs an operator reissue
-    (POST /api/provision/key)."""
+    (POST /api/provision/key). A record whose agent no longer holds the old or the staged hash
+    (the operator already reissued, revoked or decommissioned it) is marked superseded and the
+    registry is left alone, so finalize can never lock out a reissued agent."""
     secret = require_seal_secret()
     lapsed: list[str] = []
+    superseded: list[str] = []
     with _store_lock:
         data = store.load()
         for item in plan["due"]:
@@ -448,17 +502,18 @@ def finalize(runtime: Any, store: RotationStore, plan: dict, *, now: datetime) -
             if not rec or rec.get("state") not in OPEN_STATES:
                 continue
             agent = _find_agent(runtime, item["agent_id"])
-            if agent is not None:
-                _apply_swap(runtime, agent, rec, secret, now)  # no-op if already swapped
-            else:
-                runtime.revoke_key_digest(rec["old_key_hash"])
+            if _swap_state(agent, rec) == "superseded":
+                _supersede(rec, now, "agent_removed" if agent is None else "credential_changed_elsewhere")
+                superseded.append(item["agent_id"])
+                continue
+            _apply_swap(runtime, agent, rec, secret, now)  # no-op if already swapped
             _erase(rec)
             rec["state"] = LAPSED
             rec["lapsed_at"] = now.isoformat()
             lapsed.append(item["agent_id"])
         runtime.persist_registry()
         store.save(data)
-    return {"lapsed": lapsed}
+    return {"lapsed": lapsed, "superseded": superseded}
 
 
 def status(store: RotationStore) -> dict:
@@ -470,7 +525,8 @@ def status(store: RotationStore) -> dict:
         counts[rec.get("state", "?")] = counts.get(rec.get("state", "?"), 0) + 1
         rows.append({k: rec.get(k) for k in (
             "agent_id", "state", "mode", "batch_id", "staged_at", "expires_at",
-            "notice_queued", "claimed_at", "claim_via", "lapsed_at")})
+            "notice_queued", "claimed_at", "claim_via", "lapsed_at",
+            "superseded_at", "superseded_reason")})
     return {"counts": counts, "records": rows, "batches": data["batches"]}
 
 
@@ -516,6 +572,12 @@ def claim(
                     or not hmac.compare_digest(expected, presented)):
                 raise refuse
             via = "code"
+            if _swap_state(agent, rec) == "superseded":
+                # Valid code, but the operator changed this agent's key another way (for example a
+                # reissue). Never overwrite it: stand down, erase the code, refuse like any other miss.
+                _supersede(rec, now)
+                store.save(data)
+                raise refuse
         if rec is None or agent is None or not rec.get("nonce"):
             raise refuse
         exp = _parse_ts(rec.get("expires_at"))
@@ -523,7 +585,10 @@ def claim(
             raise refuse
 
         key = derive_key(secret, agent["agent_id"], rec["rotation_id"], rec["nonce"])
-        _apply_swap(runtime, agent, rec, secret, now)
+        if not _apply_swap(runtime, agent, rec, secret, now):
+            _supersede(rec, now)
+            store.save(data)
+            raise refuse
         runtime.persist_registry()
         _erase(rec)
         rec.update(state=CLAIMED, claimed_at=now.isoformat(), claim_via=via, claim_client=client_tag(secret, client))
