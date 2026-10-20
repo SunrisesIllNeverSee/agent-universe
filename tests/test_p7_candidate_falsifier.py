@@ -1,0 +1,36 @@
+"""Breaks found by the P7 candidate falsifier pass (T17), each pinned so it cannot return."""
+from app.deps import state
+from tests.test_p4_entry_api import _agent
+from tests.test_p4_slot_binding import _fill, _mk_slot
+
+ADMIN = {"X-Admin-Key": "test-admin-key-12345"}
+
+
+def test_a_mission_settles_once(client):
+    """Ending a paid mission a second time paid every slot again (operator path) and wiped the payout record."""
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert first.status_code == 200 and first.json()["payouts"]
+    paid = state.economy.treasury.balance(entrant["id"])
+    assert paid > before
+    for who, body in ((ADMIN, {"payout_per_slot": 100}), (ADMIN, {}), (poster["h"], {})):
+        again = client.post(f"/api/missions/{mid}/end", headers=who, json=body)
+        assert again.status_code == 409 and again.json()["code"] == "already_settled", again.text
+    assert state.economy.treasury.balance(entrant["id"]) == paid
+    assert client.get(f"/api/missions/{mid}").json()["payouts"], "the payout record survives a second end"
+
+
+def test_a_mission_ended_without_payout_can_still_be_ended_again(client):
+    """The settle-once rule keys on a recorded payout, so an unpaid mission keeps its old behaviour."""
+    poster = _agent(client)
+    m = client.post("/api/missions", json={"label": "unpaid"}, headers=poster["h"]).json()
+    assert client.post(f"/api/missions/{m['id']}/end", headers=poster["h"], json={}).status_code == 200
+    assert client.post(f"/api/missions/{m['id']}/end", headers=poster["h"], json={}).status_code == 200
+
+
+def test_missing_touch_icon_is_a_404_not_a_500(client):
+    assert client.get("/apple-touch-icon.png").status_code in (200, 404)

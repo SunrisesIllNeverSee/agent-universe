@@ -619,6 +619,10 @@ async def end_mission(mission_id: str, request: Request, payload: EndMissionPayl
     denied = _mission_gate(request, mission_id, mission)
     if denied is not None:
         return denied
+    if mission.get("payouts"):
+        # A mission settles once. A second end would pay every slot again (operator payout path) and would
+        # overwrite the recorded payouts with an empty list (any caller). Found by the P7 candidate falsifier.
+        return JSONResponse({"error": "Mission already ended and paid", "code": "already_settled"}, status_code=409)
     # ── Economy: process payouts for all filled slots in this mission ──
     payout_amount = payload.payout_per_slot if payload else 0
     # P5 s2: a payout credits treasury balances that cash out to Stripe, so the

@@ -51,7 +51,10 @@ async def favicon() -> FileResponse:
 
 @router.get("/apple-touch-icon.png")
 async def apple_touch_icon() -> FileResponse:
-    return FileResponse(state.frontend_dir / "apple-touch-icon.png")
+    icon = state.frontend_dir / "apple-touch-icon.png"
+    if not icon.is_file():   # browsers ask for it unprompted; a missing file is a 404, not a 500
+        raise HTTPException(404, "No touch icon")
+    return FileResponse(icon)
 
 
 # ── Page serves ──────────────────────────────────────────────────────────────
