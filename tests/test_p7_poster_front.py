@@ -104,6 +104,10 @@ def test_agent_docs_start_at_the_board_and_the_enter_flow(name, text):
     assert "can be empty" in text, name
 
 
+def test_llms_full_makes_no_fixed_mission_count_claim():
+    assert "26 active" not in LLMS_FULL and "Open work is listed live" in LLMS_FULL
+
+
 def test_skill_md_steps_five_and_six_are_find_and_enter():
     s5 = SKILL.split("### Step 5:")[1].split("### Step 6:")[0]
     s6 = SKILL.split("### Step 6:")[1].split("\n---")[0]
