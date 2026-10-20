@@ -274,6 +274,14 @@ def export_hf_dataset(
 
 # ── SIGRANK Metrics from Traces ───────────────────────────────────────────────
 
+def _is_board_seed(seed: dict) -> bool:
+    """The one Seed filter for SIGRANK: an agent's (AAI) own trace, never a
+    form submitter's email. Board and per-agent compute share it (O19)."""
+    from app.public_projection import is_external_email
+    cid = seed.get("creator_id")
+    return bool(seed.get("creator_type") == "AAI" and cid and not is_external_email(cid))
+
+
 def compute_sigrank(agent_id: str, agent_seeds: list | None = None) -> dict:
     """
     Compute SIGRANK behavioral composite for an agent from their seed traces.
@@ -286,7 +294,8 @@ def compute_sigrank(agent_id: str, agent_seeds: list | None = None) -> dict:
     5. Token Throughput — total planted seeds
     """
     if agent_seeds is None:
-        agent_seeds = [s for s in _read_seeds() if s.get("creator_id") == agent_id]
+        agent_seeds = [s for s in _read_seeds()
+                       if s.get("creator_id") == agent_id and _is_board_seed(s)]
 
     if not agent_seeds:
         return {
@@ -432,7 +441,6 @@ def _seeds_stamp(path: str) -> tuple:
 def sigrank_board() -> dict:
     """All-agents SIGRANK board, one pass over the seeds, cached per seeds file."""
     from app import seeds as seeds_mod
-    from app.public_projection import is_external_email
     path = str(seeds_mod.SEEDS_FILE)
     with _sigrank_lock:
         now = time.monotonic()
@@ -442,9 +450,8 @@ def sigrank_board() -> dict:
             return hit["board"]
         by_agent: dict[str, list] = defaultdict(list)
         for s in _read_seeds():
-            cid = s.get("creator_id")
-            if s.get("creator_type") == "AAI" and cid and not is_external_email(cid):
-                by_agent[cid].append(s)   # a form submitter's email is not an agent id
+            if _is_board_seed(s):   # a form submitter's email is not an agent id
+                by_agent[s["creator_id"]].append(s)
         ranked = sorted((compute_sigrank(aid, rows) for aid, rows in by_agent.items()),
                         key=lambda r: r.get("composite") or 0, reverse=True)
         board = {"total_agents": len(ranked), "leaderboard": ranked}
