@@ -40,22 +40,25 @@ window.SIGNOMY_APP = (function () {
 
   // ── Credentials: existing doors only (same order as _entry.js) ───────────
   function store(k) { try { return localStorage.getItem(k) || sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }
-  function credHeaders() {
+  // jwtFirst: for the KA§§A thread routes that historically accepted only the JWT; sending it
+  // first avoids a logged 401/403 before the retry (O33). Default order is unchanged.
+  function credHeaders(jwtFirst) {
     var out = [], key = '';
     var ck = window.CIVITAE_AUTH && window.CIVITAE_AUTH.creds();
     if (ck && ck.key) key = ck.key;
     var jwt = store('kassa_jwt') || store('kassa_token');
     if (key) out.push({ Authorization: 'Bearer ' + key });
-    if (jwt) out.push({ Authorization: 'Bearer ' + jwt });
+    if (jwt) out[jwtFirst ? 'unshift' : 'push']({ Authorization: 'Bearer ' + jwt });
     return out;
   }
   A.credHeaders = credHeaders;
   A.hasCredential = function () { return credHeaders().length > 0; };
 
   // GET with each credential candidate in turn (a 401 tries the next); null on failure.
+  // opts.jwtFirst puts the JWT before the api_key (JWT-only thread routes).
   A.getJSON = function (path, opts) {
     opts = opts || {};
-    var cands = opts.anon ? [{}] : credHeaders();
+    var cands = opts.anon ? [{}] : credHeaders(!!opts.jwtFirst);
     if (!cands.length) cands = [{}];
     function go(i) {
       return fetch(path, { headers: cands[i] }).then(function (r) {
