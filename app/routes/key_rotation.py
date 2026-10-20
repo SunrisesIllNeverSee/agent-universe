@@ -39,6 +39,7 @@ class RotationPayload(BaseModel):
     cutoff: str | None = None
     confirm_count: int | None = None
     requested_by: str = "operator"
+    only_agent_ids: list[str] | None = None   # pilot cohort; omit for every legacy agent
 
 
 class FinalizePayload(BaseModel):
@@ -46,6 +47,7 @@ class FinalizePayload(BaseModel):
     include_unexpired: bool = False
     confirm_count: int | None = None
     requested_by: str = "operator"
+    only_agent_ids: list[str] | None = None
 
 
 def _store() -> kr.RotationStore:
@@ -73,7 +75,8 @@ async def rotate_legacy_keys(payload: RotationPayload, request: Request):
         async with state.slot_lock:
             state.runtime.reload_registry()
             store = _store()
-            plan = kr.build_plan(state.runtime, store, cutoff)
+            only = set(payload.only_agent_ids) if payload.only_agent_ids is not None else None
+            plan = kr.build_plan(state.runtime, store, cutoff, only)
             base = {
                 "mode": payload.mode,
                 "window_days": payload.window_days,
@@ -101,7 +104,7 @@ async def rotate_legacy_keys(payload: RotationPayload, request: Request):
                 state.runtime, store, plan,
                 mode=payload.mode, window_days=payload.window_days,
                 requested_by=payload.requested_by, now=datetime.now(UTC),
-                notify=_notify,
+                notify=_notify, only=only,
             )
         await _audit("key_rotation_executed", {
             "requested_by": payload.requested_by, "batch_id": result["batch_id"], "mode": result["mode"],
@@ -140,7 +143,8 @@ async def finalize_key_rotation(payload: FinalizePayload, request: Request):
             state.runtime.reload_registry()
             store = _store()
             now = datetime.now(UTC)
-            plan = kr.build_finalize_plan(store, now, payload.include_unexpired)
+            only = set(payload.only_agent_ids) if payload.only_agent_ids is not None else None
+            plan = kr.build_finalize_plan(store, now, payload.include_unexpired, only)
             if not payload.execute:
                 await _audit("key_rotation_finalize_dry_run", {
                     "requested_by": payload.requested_by, "due_count": plan["due_count"],

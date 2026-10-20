@@ -196,8 +196,9 @@ def classify(agent: dict, cutoff: datetime, rotated_after_cutoff: set[str], reco
     return True, "legacy_format" if provisioned is not None else "legacy_format_no_date"
 
 
-def build_plan(runtime: Any, store: RotationStore, cutoff: datetime) -> dict:
-    """Read-only plan. Contains agent ids, handles, statuses and dates; never hashes or prefixes."""
+def build_plan(runtime: Any, store: RotationStore, cutoff: datetime, only: set[str] | None = None) -> dict:
+    """Read-only plan. Contains agent ids, handles, statuses and dates; never hashes or prefixes.
+    ``only`` restricts the plan to named agents (a pilot cohort, for example the operator's own)."""
     data = store.load()
     records = data["records"]
     after = rotated_since(runtime.audit.ledger if hasattr(runtime.audit, "ledger") else runtime.audit, cutoff)
@@ -205,6 +206,9 @@ def build_plan(runtime: Any, store: RotationStore, cutoff: datetime) -> dict:
     skipped: dict[str, int] = {}
     for agent in runtime.registry:
         if not isinstance(agent, dict):
+            continue
+        if only is not None and agent.get("agent_id") not in only:
+            skipped["not_selected"] = skipped.get("not_selected", 0) + 1
             continue
         ok, reason = classify(agent, cutoff, after, records)
         if not ok:
@@ -219,7 +223,9 @@ def build_plan(runtime: Any, store: RotationStore, cutoff: datetime) -> dict:
             "reason": reason,
             "action": "rotate" if active else "revoke_only",
         })
-    retry = [aid for aid, rec in records.items() if rec.get("state") in OPEN_STATES and not rec.get("notice_queued")]
+    retry = [aid for aid, rec in records.items()
+             if rec.get("state") in OPEN_STATES and not rec.get("notice_queued")
+             and (only is None or aid in only)]
     return {
         "cutoff": cutoff.isoformat(),
         "registry_total": len([a for a in runtime.registry if isinstance(a, dict)]),
@@ -301,6 +307,7 @@ def execute(
     requested_by: str,
     now: datetime,
     notify: Callable[..., bool],
+    only: set[str] | None = None,
 ) -> dict:
     """Stage (grace) or stage+swap (immediate) every candidate in ``plan``. Returns a result with
     claim codes (immediate mode only; the only time they exist in plaintext) and counts."""
@@ -379,6 +386,8 @@ def execute(
         for agent_id, rec in records.items():
             if rec.get("state") not in OPEN_STATES or rec.get("notice_queued"):
                 continue
+            if only is not None and agent_id not in only:
+                continue
             exp = _parse_ts(rec.get("expires_at")) or expires_at
             title, body = notice_for(rec["mode"], exp)
             rec["notice_queued"] = bool(notify(agent_id, kind="system", title=title, body=body,
@@ -412,11 +421,12 @@ def reconcile(runtime: Any, data: dict, secret: str, now: datetime) -> int:
     return fixed
 
 
-def build_finalize_plan(store: RotationStore, now: datetime, include_unexpired: bool) -> dict:
+def build_finalize_plan(store: RotationStore, now: datetime, include_unexpired: bool,
+                        only: set[str] | None = None) -> dict:
     data = store.load()
     due = []
     for agent_id, rec in data["records"].items():
-        if rec.get("state") not in OPEN_STATES:
+        if rec.get("state") not in OPEN_STATES or (only is not None and agent_id not in only):
             continue
         exp = _parse_ts(rec.get("expires_at"))
         if include_unexpired or exp is None or exp <= now:

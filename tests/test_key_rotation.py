@@ -25,6 +25,13 @@ CLAIM = "/api/provision/key-rotation/claim"
 OP = "/api/operator/key-rotation"
 
 
+_SCOPE: list = []   # the current test's created-agent list; plans are scoped to it (other tests leave agents behind)
+
+
+def _only():
+    return list(_SCOPE[0]) if _SCOPE else []
+
+
 def _ip():
     return f"10.77.{uuid.uuid4().int % 255}.{uuid.uuid4().int % 255}"
 
@@ -36,6 +43,8 @@ def isolated(app, monkeypatch, tmp_path):
     import app.routes.key_rotation as route
     monkeypatch.setattr(route, "_store", lambda: kr.RotationStore(store_path))
     created: list[str] = []
+    _SCOPE[:] = []
+    _SCOPE.append(created)
     yield {"created": created, "store_path": store_path}
     state.runtime.registry[:] = [a for a in state.runtime.registry if a.get("agent_id") not in created]
     state.runtime.persist_registry()
@@ -64,12 +73,13 @@ def _bearer(key):
 
 
 def _plan(admin_client, **kw):
-    body = {"cutoff": CUTOFF, **kw}
+    body = {"cutoff": CUTOFF, "only_agent_ids": _only(), **kw}
     return admin_client.post(OP, json=body)
 
 
 def _execute(admin_client, count, **kw):
-    return admin_client.post(OP, json={"cutoff": CUTOFF, "execute": True, "confirm_count": count, **kw})
+    return admin_client.post(OP, json={"cutoff": CUTOFF, "execute": True, "confirm_count": count,
+                                       "only_agent_ids": _only(), **kw})
 
 
 def _inbox(client, key):
@@ -120,7 +130,16 @@ def test_dry_run_changes_nothing(client, admin_client, isolated):
     assert not isolated["store_path"].exists()
     assert _inbox(client, key).status_code == 200
     # default mode of the request is dry-run even when execute is omitted
-    assert admin_client.post(OP, json={"cutoff": CUTOFF}).json()["dry_run"] is True
+    assert admin_client.post(OP, json={"cutoff": CUTOFF, "only_agent_ids": _only()}).json()["dry_run"] is True
+
+
+def test_pilot_cohort_limits_the_plan(client, admin_client, isolated):
+    a, _ = make_legacy(client, isolated)
+    b, _ = make_legacy(client, isolated)
+    plan = admin_client.post(OP, json={"cutoff": CUTOFF, "only_agent_ids": [a]}).json()["plan"]
+    assert [c["agent_id"] for c in plan["candidates"]] == [a]
+    assert plan["skipped"].get("not_selected", 0) >= 1
+    assert admin_client.post(OP, json={"cutoff": CUTOFF, "only_agent_ids": []}).json()["plan"]["candidate_count"] == 0
 
 
 def test_dry_run_is_audit_logged(client, admin_client, isolated):
@@ -134,7 +153,8 @@ def test_execute_needs_the_reviewed_count(client, admin_client, isolated):
     a, key = make_legacy(client, isolated)
     n = _plan(admin_client).json()["plan"]["candidate_count"]
     for bad in (None, n + 1, 0):
-        r = admin_client.post(OP, json={"cutoff": CUTOFF, "execute": True, "confirm_count": bad})
+        r = admin_client.post(OP, json={"cutoff": CUTOFF, "execute": True, "confirm_count": bad,
+                                                "only_agent_ids": _only()})
         assert r.status_code == 409
     assert not isolated["store_path"].exists()
     assert _agent(a)["key_hash"] == _hash_key(key)
@@ -379,7 +399,8 @@ def test_immediate_swap_is_repaired_after_a_crash(client, admin_client, isolated
         calls["n"] += 1
         raise RuntimeError("simulated crash mid-swap")
     monkeypatch.setattr(kr, "_apply_swap", boom)
-    crashed = admin_client.post(OP, json={"cutoff": CUTOFF, "execute": True, "confirm_count": n, "mode": "immediate"})
+    crashed = admin_client.post(OP, json={"cutoff": CUTOFF, "execute": True, "confirm_count": n,
+                                               "mode": "immediate", "only_agent_ids": _only()})
     assert crashed.status_code == 500 and calls["n"] >= 1
     monkeypatch.setattr(kr, "_apply_swap", real)
     assert _agent(a)["key_hash"] == _hash_key(old)     # registry untouched by the crash
