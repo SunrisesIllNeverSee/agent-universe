@@ -36,3 +36,19 @@ def test_a_mission_ended_without_payout_can_still_be_ended_again(client):
 
 def test_missing_touch_icon_is_a_404_not_a_500(client):
     assert client.get("/apple-touch-icon.png").status_code in (200, 404)
+
+
+def test_entry_free_form_fields_are_bounded(client):
+    """terms / objects / agreement_class took megabytes: any agent could bloat the store and the poster's entry list."""
+    poster, entrant = _agent(client), _agent(client)
+    ref = "slot:" + _mk_slot(client, poster)["id"]
+    big = {"x": "A" * 20_000}
+    for body in ({"terms": big}, {"objects": big}, {"acceptance_payload": big}, {"agreement_class": "C" * 65},
+                 {"stake_ref": "s" * 201}, {"opportunity_ref": "post:" + "K" * 201}):
+        merged = {"opportunity_ref": ref, "pitch": "p", **body}
+        r = client.post("/api/work-entry", headers=entrant["h"], json=merged)
+        assert r.status_code == 422, (list(body), r.status_code, r.text[:120])
+    ok = client.post("/api/work-entry", headers=entrant["h"],
+                     json={"opportunity_ref": ref, "pitch": "p", "terms": {"note": "fine"},
+                           "agreement_class": "WorkEntryAgreement"})
+    assert ok.status_code in (200, 201), ok.text
