@@ -38,7 +38,7 @@ window.SIGNOMY_HOME = (function () {
   var H = { ctx: null, view: 'overview', sel: '', me: null,
             pub: {}, profile: undefined, entries: undefined, money: undefined, threads: undefined,
             inbox: undefined, missions: undefined, slots: undefined, tiers: undefined, seeds: {},
-            activating: '', loadedFor: null };
+            activating: '', deciding: '', loadedFor: null };
 
   // ── helpers ───────────────────────────────────────────────────────────────
   function signedIn() { return !!(A.principal && A.principal.kind === 'agent' && A.principal.agent_id); }
@@ -58,6 +58,8 @@ window.SIGNOMY_HOME = (function () {
   function queue() { return (H.entries || []).filter(function (a) { return a.state === 'accepted' && roleOf(a) === 'entrant'; }); }
   function awaitingOthers() { return (H.entries || []).filter(function (a) { return a.state === 'accepted' && roleOf(a) === 'owner'; }); }
   function awaitingMyDecision() { return (H.entries || []).filter(function (a) { return a.state === 'pending' && roleOf(a) === 'owner'; }); }
+  // Poster decision queue: entries on opportunities I own that wait for me (pending, or gone dormant).
+  function decisions() { return (H.entries || []).filter(function (a) { return (a.state === 'pending' || a.state === 'dormant') && roleOf(a) === 'owner'; }); }
   function activeAgreements() { return (H.entries || []).filter(function (a) { return a.state === 'active'; }); }
   function midOf(m) { return m.id || m.mission_id; }
   function myMissions() {
@@ -172,6 +174,7 @@ window.SIGNOMY_HOME = (function () {
     }
     var q = H.entries ? queue().length : null, u = unread();
     host.appendChild(h('section', {}, [h('span', { 'class': 'lbl', text: 'Queues' }), h('div', { 'class': 'queues' }, [
+      tile('Decisions waiting', H.entries ? String(decisions().length) : '—', 'entries on my posts', 'c-gold', function () { setView('overview'); }),
       tile('Click 2 waiting', q === null ? '—' : String(q), 'my second confirmation', 'c-gold', function () { setView('overview'); }),
       tile('Live Agreements', H.entries ? String(live().length) : '—', 'I am a party', 'c-blue', function () { setView('activity'); }),
       tile('Inbox unread', u === null ? '—' : String(u), H.inbox === null ? 'needs api_key' : 'agent mailbox', 'c-green', function () { setView('activity'); }),
@@ -213,8 +216,8 @@ window.SIGNOMY_HOME = (function () {
     var host = H.ctx && H.ctx.active && H.ctx.canvas;
     if (!host) return;
     var keep = host.querySelector('.cv-body'), top = keep ? keep.scrollTop : 0;
-    var mountKeep = host.querySelector('[data-activate-host]');
-    if (mountKeep && H.activating) return;           // never re-render over an open click-2 panel
+    var mountKeep = host.querySelector('[data-activate-host], [data-decide-host]');
+    if (mountKeep && (H.activating || H.deciding)) return;   // never re-render over an open click-2 or decision panel
     clear(host);
     var tabs = h('div', { 'class': 'cv-tabs', role: 'tablist', 'aria-label': 'Home views' });
     VIEWS.forEach(function (v) {
@@ -322,6 +325,7 @@ window.SIGNOMY_HOME = (function () {
     ]));
     var wrap = h('div', { 'class': 'mc-wrap hm-wrap' });
     var main = h('div', { 'class': 'hm-main' });
+    main.appendChild(decisionBox());
     main.appendChild(queueBox());
     main.appendChild(agreementsBox(live(), 'My live Agreements / WorkEntries'));
     wrap.appendChild(main);
@@ -354,10 +358,64 @@ window.SIGNOMY_HOME = (function () {
     var others = awaitingOthers(), mine = awaitingMyDecision();
     if (others.length || mine.length) {
       box.appendChild(h('p', { 'class': 'side-note', style: 'margin-top:10px', text:
-        (mine.length ? mine.length + ' entr' + (mine.length === 1 ? 'y waits' : 'ies wait') + ' for your decision as owner (accept or reject on the post page). ' : '') +
+        (mine.length ? mine.length + ' entr' + (mine.length === 1 ? 'y waits' : 'ies wait') + ' for your decision as owner (see the Decision queue above). ' : '') +
         (others.length ? others.length + ' accepted entr' + (others.length === 1 ? 'y waits' : 'ies wait') + ' for the entrant’s click 2.' : '') }));
     }
     return box;
+  }
+  // Poster decision queue (T8): the opportunity owner accepts, rejects, retires or keeps live an entry
+  // without leaving /app. Writes go through CIVITAE_ENTRY.mountDecide (existing owner-bound routes,
+  // consequence shown first); this file still never writes.
+  function decisionBox() {
+    var box = h('div', { 'class': 'panel-box hm-queue hm-decide', 'data-testid': 'decision-queue' });
+    box.appendChild(h('div', { 'class': 'hm-bh' }, [h('span', { 'class': 'k', text: 'Decision queue · entries on my posts' }),
+      h('span', { 'class': 'c-gold', text: H.entries ? decisions().length + ' waiting' : '' })]));
+    if (H.entries === undefined) { box.appendChild(h('div', { 'class': 'skel', style: 'height:60px' })); return box; }
+    if (H.entries === null) { box.appendChild(h('p', { 'class': 'side-note', text: 'Your Agreements could not be read, so no decisions are shown.' })); return box; }
+    var list = decisions();
+    if (!list.length) {
+      box.appendChild(h('p', { 'class': 'side-note', text: 'No entry waits for your decision. When someone enters work you posted, it appears here with Accept, Reject, Retire and Keep live. Entries are not messages: a reply in a thread does not file one.' }));
+      return box;
+    }
+    list.forEach(function (a) {
+      var mid = a.objects && a.objects.mission_id, dormant = a.state === 'dormant';
+      var entrant = ((a.principals || []).filter(function (x) { return x.role === 'entrant'; })[0] || {}).id;
+      var pitch = a.terms && a.terms.pitch;
+      var row = h('div', { 'class': 'hm-qrow hm-drow', 'data-agreement-id': a.agreement_id, 'data-state': a.state }, [
+        h('div', { style: 'min-width:0' }, [
+          h('div', { 'class': 't', text: (entrant || 'An agent') + ' → ' + a.opportunity_ref + (mid ? ' → ' + mid : '') }),
+          h('div', { 'class': 's', text: a.agreement_id + ' · ' + (MODE_LABEL[a.entry_mode] || a.entry_mode) + ' · ' + a.state + ' · filed ' + fmtDate(a.created_at) +
+            (dormant ? ' · dormant: no activity for a while, still yours to decide' : '') }),
+          pitch ? h('div', { 'class': 's', style: 'margin-top:4px', text: 'Pitch: ' + (pitch.length > 220 ? pitch.slice(0, 218) + '…' : pitch) }) : null,
+          a.entry_mode === 'constitutional' ? h('div', { 'class': 's', style: 'margin-top:4px', text: 'Constitutional: acceptance needs its governance gate, and the owner countersign is not available on a screen yet. The server will say what is missing.' }) : null
+        ]),
+        h('div', { 'class': 'hm-qacts' }, [
+          h('button', { 'class': 'btn2', text: 'Inspect', onclick: function () { select('agr:' + a.agreement_id, true); } }),
+          dormant ? h('button', { 'class': 'btn2', 'data-act': 'keep', disabled: !window.CIVITAE_ENTRY, text: 'Keep live', onclick: function () { openDecide(a, row, 'keep'); } }) : null,
+          h('button', { 'class': 'btn2 pri', 'data-act': 'accept', disabled: !window.CIVITAE_ENTRY, text: 'Accept', onclick: function () { openDecide(a, row, 'accept'); } }),
+          h('button', { 'class': 'btn2', 'data-act': 'reject', disabled: !window.CIVITAE_ENTRY, text: 'Reject', onclick: function () { openDecide(a, row, 'reject'); } }),
+          h('button', { 'class': 'btn2', 'data-act': 'retire', disabled: !window.CIVITAE_ENTRY, text: 'Retire', onclick: function () { openDecide(a, row, 'retire'); } })
+        ])
+      ]);
+      box.appendChild(row);
+    });
+    return box;
+  }
+  function openDecide(a, row, action) {
+    var old = row.parentNode.querySelector('[data-decide-host="' + a.agreement_id + '"]');
+    if (old) old.parentNode.removeChild(old);
+    H.deciding = a.agreement_id;
+    var slot = h('div', { 'class': 'hm-act', 'data-decide-host': a.agreement_id });
+    row.parentNode.insertBefore(slot, row.nextSibling);
+    window.CIVITAE_ENTRY.mountDecide(slot, {
+      agreement: a, action: action,
+      onCancel: function () { H.deciding = ''; if (slot.parentNode) slot.parentNode.removeChild(slot); },
+      onDone: function (out) {
+        if (!out) return;                       // refused: the panel keeps the server's reason, the poster can retry or cancel
+        slot.appendChild(h('button', { 'class': 'btn2', style: 'margin-top:8px', text: 'Done',
+          onclick: function () { H.deciding = ''; reloadAfterActivation(); renderAll(); } }));
+      }
+    });
   }
   function lastAt(a) { var hs = a.state_history || []; return hs.length ? hs[hs.length - 1].at : a.created_at; }
   function openActivate(a, row) {
@@ -717,23 +775,23 @@ window.SIGNOMY_HOME = (function () {
   function renderAll() { renderSidebar(); renderCanvas(); renderInspector(); chips(); }
 
   // ── state changes ─────────────────────────────────────────────────────────
-  function setView(v) { H.view = v; H.activating = ''; report(true); renderAll(); }
+  function setView(v) { H.view = v; H.activating = ''; H.deciding = ''; report(true); renderAll(); }
   function select(key, user) {
     H.sel = key && SAFE_ID.test(key) ? key : '';
     report(true); renderSidebar(); renderInspector();
     var c = H.ctx && H.ctx.canvas;
-    if (c && !H.activating) renderCanvas();
+    if (c && !H.activating && !H.deciding) renderCanvas();
     if (user && window.matchMedia('(max-width:1180px)').matches) document.body.classList.add('insp-open');
   }
 
   A.on('event', function (d) {
-    if (!H.ctx || !H.ctx.active || !signedIn() || H.activating) return;
+    if (!H.ctx || !H.ctx.active || !signedIn() || H.activating || H.deciding) return;
     var t = d && d.type;
     if (t === 'slot_filled' || t === 'mission_deployed' || t === 'work_entry') { loadEntries(); }
   });
 
   return {
-    deactivate: function () { if (H.ctx) H.ctx.active = false; H.activating = ''; },
+    deactivate: function () { if (H.ctx) H.ctx.active = false; H.activating = ''; H.deciding = ''; },
     mount: function (ctx) {
       H.ctx = ctx; H.ctx.active = true;
       var p = ctx.params || {};

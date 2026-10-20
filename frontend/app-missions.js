@@ -339,6 +339,15 @@ window.SIGNOMY_MISSIONS = (function () {
     wrap.appendChild(rightColumn(m));
     body.appendChild(wrap);
   }
+  // Entries on this mission that wait for MY decision as its owner (decided in the Home decision queue).
+  function decisionsFor(id) {
+    var me = A.principal && A.principal.agent_id;
+    if (!me || !Array.isArray(M.mine)) return 0;
+    return M.mine.filter(function (a) {
+      return a.objects && a.objects.mission_id === id && (a.state === 'pending' || a.state === 'dormant') &&
+        (a.principals || []).some(function (x) { return x.id === me && x.role === 'owner'; });
+    }).length;
+  }
   function nextStep(m) {
     var id = midOf(m), open = firstOpen(id), mine = myEntryFor(id);
     if (isEnded(m)) return { label: 'Mission ended', why: 'No further transitions.', act: null };
@@ -371,7 +380,11 @@ window.SIGNOMY_MISSIONS = (function () {
     else if (m.entry_mode === 'constitutional') dec = ['Governance gate on entry', 'Entries here need the owner and a governance gate bound to the Agreement before activation.'];
     else if (m.entry_mode === 'standard') dec = ['Owner resolves entries', 'The mission owner accepts or rejects each entry. No timer cuts an entry.'];
     else dec = ['No vote pending', 'Open mode: an entry is accepted when filed and activated by a second click. Nothing is awaiting a governed decision.'];
+    var waiting = decisionsFor(id);
     col.appendChild(h('div', { 'class': 'rbox dec' }, [h('div', { 'class': 'k', text: 'Next governed decision' }), h('div', { 'class': 't', text: dec[0] }), h('p', { text: dec[1] }),
+      waiting ? h('button', { 'class': 'gbtn', 'data-testid': 'mc-decide', text: waiting + ' entr' + (waiting === 1 ? 'y waits' : 'ies wait') + ' for your decision',
+        title: 'Accept, reject, retire or keep live, from your Home decision queue. Mission Control only opens it.',
+        onclick: function () { A.go({ mode: 'home' }); } }) : null,
       h('button', { 'class': 'gbtn', text: 'Open governance', title: 'Formal governance (Civitas). Mission Control never decides a motion itself.',
         onclick: function () { A.go({ mode: 'civitas' }); } })]));
     var esc = M.escrow[id], e = esc && esc.length ? esc[esc.length - 1] : null;
