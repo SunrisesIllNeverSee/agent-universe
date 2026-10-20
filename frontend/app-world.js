@@ -144,6 +144,7 @@ window.SIGNOMY_WORLD = (function () {
       if (!ok && W.map === null) W.map = null;
       // null = unreadable (asked for, not served); undefined = not read; stale stars stay while a re-read fails
       if (ok && sky) W.sky = d.sky && Array.isArray(d.sky.stars) ? d.sky : null;
+      else if (!ok && sky && W.sky === undefined) W.sky = null;
       indexMap(); W.loadedAt = Date.now(); onData();
     });
   }
@@ -364,12 +365,12 @@ window.SIGNOMY_WORLD = (function () {
         el('circle', { r: 9, fill: 'transparent' }, inv);                                    // generous hit target
         S.starEls[st.id] = g;
       } else {
-        var r = 1.05 + 1.9 * sz;
+        var r = 1.35 + 2.1 * sz;
         if (st.recent) {
-          el('circle', { 'class': 'wd-star-halo', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 5, fill: 'url(#wd-skH)', 'pointer-events': 'none', style: '--sr:' + (r * 6).toFixed(1) + (rm ? '' : ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's') }, S.gSky);
+          el('circle', { 'class': 'wd-star-halo', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 5, fill: 'url(#wd-skH)', 'pointer-events': 'none', style: '--sr:' + (r * 4.2).toFixed(1) + (rm ? '' : ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's') }, S.gSky);
           el('circle', { 'class': 'wd-star-ring', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 3, fill: 'none', 'pointer-events': 'none', style: '--sr:' + (r + 2.6).toFixed(1) }, S.gSky);
         }
-        var c = el('circle', { 'class': 'wd-star wd-star-s' + (st.recent ? ' wd-star-recent' : ''), 'data-star': st.id, cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 1.6, fill: rgb(base), style: '--sr:' + r.toFixed(2) + ';opacity:' + (0.62 + 0.38 * sz).toFixed(2) + (st.recent && !rm ? ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's' : '') }, S.gSky);
+        var c = el('circle', { 'class': 'wd-star wd-star-s' + (st.recent ? ' wd-star-recent' : ''), 'data-star': st.id, cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 1.6, fill: rgb(base), style: '--sr:' + r.toFixed(2) + ';opacity:' + (0.78 + 0.22 * sz).toFixed(2) + (st.recent && !rm ? ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's' : '') }, S.gSky);
         S.starEls[st.id] = c;
       }
     });
@@ -379,8 +380,8 @@ window.SIGNOMY_WORLD = (function () {
   function drawSkyMarks() {
     var S = W.S; if (!S || !S.gSkyM) return;
     S.gSkyM.innerHTML = '';
-    var K = W.K, svg = S.svg, prev = S.skyLin || [];
-    prev.forEach(function (id) { var n = S.starEls && S.starEls[id]; if (n) n.classList.remove('lin'); });
+    var K = W.K, svg = S.svg, prev = S.skyLin || [], els = S.starEls || {};
+    prev.forEach(function (id) { var n = els[id]; if (n) n.classList.remove('lin'); });
     S.skyLin = [];
     if (!skyVisible()) { svg.classList.remove('wd-skf'); return; }
     var fid = W.starHov || W.starSel, f = fid ? K.byId[fid] : null;
@@ -388,7 +389,7 @@ window.SIGNOMY_WORLD = (function () {
     if (f && (f.parents.length || f.kids.length)) {
       var set = lineageOf(f), d = [];
       Object.keys(set).forEach(function (id) {
-        var n = S.starEls[id]; if (n) { n.classList.add('lin'); S.skyLin.push(id); }
+        var n = els[id]; if (n) { n.classList.add('lin'); S.skyLin.push(id); }
         K.byId[id].parents.forEach(function (p) { if (set[p.id]) d.push('M' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + 'L' + K.byId[id].x.toFixed(1) + ',' + K.byId[id].y.toFixed(1)); });
       });
       if (S.skyHi) S.skyHi.setAttribute('d', d.join(''));
@@ -408,18 +409,18 @@ window.SIGNOMY_WORLD = (function () {
     if (sk === null || !W.K) return { t: 'Seeds could not be read', note: 'Seeds could not be read. The ground still shows each district’s Seed count; nothing is drawn from sample data.' };
     var K = W.K, n = K.list.length, tot = isNum(sk.drawn) ? sk.drawn : n;
     var t = plural(n, 'Seed') + ' · ' + K.linked + ' linked';
+    var brief = (K.linked === 0 ? 'No parent link is recorded on any Seed shown: every star floats alone, no line is drawn.' : plural(K.linked, 'Seed') + ' of ' + n + ' record a parent; a line is drawn only for those, never inferred.') + ' Position in a district is decoration, not a location claim.';
     var note = K.linked === 0
       ? 'No parent link is recorded on any Seed shown, so every star floats alone and no line is drawn. Lines appear only where a Seed records its parent; none is ever inferred.'
       : plural(K.linked, 'Seed') + ' of ' + n + ' record a parent. A line is drawn only where a parent is recorded and also shown; none is ever inferred.';
     if (sk.truncated) note += ' Newest ' + fmtN(tot) + ' shown (Root Seeds always); older Seeds still count in the ground.';
     note += ' Position inside a district is decoration, not a location claim.';
-    return { t: t, note: note };
+    return { t: t, note: note, brief: brief };
   }
   function toggleStars() {
     W.stars = !W.stars;
     W.starSel = ''; W.starHov = '';
-    if (W.stars && W.layers.seeds && W.sky === undefined) loadMap();
-    else if (W.stars && W.layers.seeds && W.sky === null) { W.sky = undefined; loadMap(); }
+    if (W.stars && W.layers.seeds) { if (W.sky === null) W.sky = undefined; loadMap(); }     // read afresh; any stars already held stay while it reads
     if (W.M && W.S) { try { drawSky(); } catch (e) { if (window.console) console.error('World sky failed', e); } buildLegend(); }
     renderAll();
   }
@@ -533,9 +534,9 @@ window.SIGNOMY_WORLD = (function () {
     S.gPlane = el('g', { 'pointer-events': 'none' }, S.world);
     S.gTiles = el('g', { id: 'wd-tiles' }, S.world);
     S.gMesh = el('g', { 'pointer-events': 'none' }, S.world);
-    S.gSkyL = el('g', { 'class': 'wd-sky', 'pointer-events': 'none' }, S.world);     // Seeds as stars: lineage lines under the stars
-    S.gSky = el('g', { 'class': 'wd-sky', id: 'wd-sky' }, S.world);
-    S.gSkyM = el('g', { 'class': 'wd-sky', 'pointer-events': 'none' }, S.world);     // hover and selection marks
+    S.gSkyL = el('g', { 'class': 'wd-sky', 'aria-hidden': 'true', 'pointer-events': 'none' }, S.world);     // Seeds as stars: lineage lines under the stars
+    S.gSky = el('g', { 'class': 'wd-sky', id: 'wd-sky', 'aria-hidden': 'true' }, S.world);
+    S.gSkyM = el('g', { 'class': 'wd-sky', 'aria-hidden': 'true', 'pointer-events': 'none' }, S.world);     // hover and selection marks
     S.gLab = el('g', { id: 'wd-labels' }, S.world);      // under the work markers, so a marker is always the first thing a click finds
     S.gWork = el('g', { id: 'wd-work' }, S.world);
     S.gTL = el('g', { 'pointer-events': 'none' }, S.world);
@@ -945,7 +946,7 @@ window.SIGNOMY_WORLD = (function () {
     L.appendChild(h('summary', { text: 'World · legend' }));
     L.appendChild(h('div', { 'class': 'wd-lgp' }, [['MISSION', '#5F95D0'], ['MARKET', '#D0924F'], ['GOV', '#B9A8EA'], ['SEED', '#6FA580']].map(function (x) { return h('span', { style: 'color:' + x[1] + ';border-color:' + x[1], text: x[0] }); })));
     var g = h('div', { 'class': 'wd-lg' }, rows.map(function (r) { return h('span', {}, [r[0], r[1]]); }));
-    if (st) g.appendChild(h('div', { 'class': 'wd-lg-note', 'data-testid': 'sky-note', text: st.note }));
+    if (st) g.appendChild(h('div', { 'class': 'wd-lg-note', 'data-testid': 'sky-note', text: st.brief || st.note }));
     g.appendChild(h('div', { 'class': 'wd-lg-note', text: 'Derived, read-only. A district is a projection label, not an Entity Node, so no Node is drawn here. Empty reads empty: no sample numbers.' }));
     L.appendChild(g);
   }

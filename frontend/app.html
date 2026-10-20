@@ -842,10 +842,10 @@ body.wd-rm .wd-star-ring{display:inline}
 /* Seeds as stars: plain SVG in the world group. A star keeps its size on screen at every zoom (--wd-k is the map scale); a Root Seed is a gold anchor tethered to a ground ring. No filter effects. */
 .wd-map{--sm:1}.wd-lv-district{--sm:1.15}.wd-lv-tile{--sm:1.3}
 .wd-star-s{r:calc(var(--sr,1.5) * var(--sm,1) * 1px / var(--wd-k,1));stroke:transparent;stroke-width:12px;paint-order:fill;vector-effect:non-scaling-stroke;cursor:pointer}
-.wd-star-halo{r:calc(var(--sr,8) * var(--sm,1) * 1px / var(--wd-k,1));animation:wdtw 3.4s ease-in-out infinite}
+.wd-star-halo{r:calc(var(--sr,8) * var(--sm,1) * 1px / var(--wd-k,1));opacity:.7;animation:wdtw 3.4s ease-in-out infinite}
 .wd-star-ring{r:calc(var(--sr,4) * var(--sm,1) * 1px / var(--wd-k,1));stroke:rgba(223,233,225,.55);stroke-width:.8px;vector-effect:non-scaling-stroke;display:none}
 .wd-star-recent{animation:wdtw 3.4s ease-in-out infinite}
-@keyframes wdtw{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes wdtw{0%,100%{opacity:.4}50%{opacity:.95}}
 .wd-star-r{cursor:pointer}
 .wd-star-inv{transform:scale(calc(var(--sm,1) / var(--wd-k,1)))}
 .wd-star-spk{stroke:rgba(255,240,200,.85);stroke-width:.9px;vector-effect:non-scaling-stroke;fill:none}
