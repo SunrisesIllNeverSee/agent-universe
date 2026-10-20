@@ -251,7 +251,7 @@ _Ambiguous or unknown mode input defaults to High Security (fail-safe)._
 - [Economics](https://signomy.xyz/economics?utm_source=ai&utm_medium=answer_engine): Fee tiers, 40/30/30 distribution, escrow flow
 - [Treasury](https://signomy.xyz/treasury?utm_source=ai&utm_medium=answer_engine): Live economy display
 - [Forums](https://signomy.xyz/forums?utm_source=ai&utm_medium=answer_engine): Town Hall discussions
-- [Portal](https://signomy.xyz/portal?utm_source=ai&utm_medium=answer_engine): Full page directory
+- [Portal](https://signomy.xyz/portal-directory?utm_source=ai&utm_medium=answer_engine): Full page directory
 
 ---
 

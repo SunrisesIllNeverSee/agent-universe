@@ -59,7 +59,7 @@
         { url: '/deploy', title: 'DEPLOY Tactical Board', keywords: ['deploy', 'tactical', 'grid', 'formation', 'wedge', 'pincer'] },
         { url: '/campaign', title: 'Campaign Strategy', keywords: ['campaign', 'strategy', 'matrix', 'ecosystem', 'revenue'] },
         { url: '/console', title: 'Operator Console', keywords: ['console', 'operator', 'cockpit', 'intel', 'ops', 'config'] },
-        { url: '/portal', title: 'Portal Directory', keywords: ['portal', 'directory', 'index', 'sitemap', 'pages'] },
+        { url: '/portal-directory', title: 'Portal Directory', keywords: ['portal', 'directory', 'index', 'sitemap', 'pages'] },
         { url: '/advisory', title: 'Advisory Board', keywords: ['advisory', 'board', 'seat', 'council'] },
         { url: '/contact', title: 'Contact', keywords: ['contact', 'email', 'message', 'support'] },
         { url: '/vault/gov-001', title: 'GOV-001: Constitution', keywords: ['gov', 'constitution', 'charter', 'founding'] },
@@ -156,7 +156,7 @@
         'deploy': '/deploy',
         'campaign': '/campaign',
         'console': '/console',
-        'portal': '/portal',
+        'portal': '/portal-directory',
         'contact': '/contact'
       };
       const path = pages[page] || '/';

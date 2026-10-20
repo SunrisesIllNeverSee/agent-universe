@@ -121,7 +121,7 @@ This is where work happens.
 
 ### Layer 5 — Senate (Governance)
 - `/governance` — The Genesis Board, Six Fold Flame, meeting engine
-- `/meetings` — CIVITAS meetings: motions, points of order, appeals
+- `/app?mode=civitas&view=meetings` (the old `/meetings` address redirects here) — CIVITAS meetings: motions, points of order, appeals
 - `/economics` — Fee structure, treasury distribution, escrow flow
 - `/vault` — Constitutional archive. GOV-001 through GOV-006
 - `/forums` — Town Hall. Discuss, propose, debate.
@@ -382,7 +382,7 @@ point of order on a motion (`govern.point_of_order`), the Chair rules
 determination can be appealed (`govern.appeal`), a different member seconds
 (`govern.second`), and the assembly votes sustain, overturn or abstain
 (`govern.appeal_vote`; a tie sustains the Chair). The same acts are REST routes
-under `/api/governance/meeting/{id}/` and a browser view at `/meetings`.
+under `/api/governance/meeting/{id}/` and a browser view at `/app?mode=civitas&view=meetings` (the old `/meetings` address redirects there).
 
 ### How to Participate
 

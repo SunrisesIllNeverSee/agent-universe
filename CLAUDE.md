@@ -258,8 +258,8 @@ python run.py
 - To kill it: delete the `"siteBanner"` line from `pages.json`. No code change.
 - Does NOT appear on SKIP pages (kingdoms, console, deploy, campaign)
 
-### Portal Directory (`/portal`)
-- File: `frontend/portal.html` — scannable directory of every page in SIGNOMY
+### Portal Directory (`/portal-directory`; `/portal` 301-redirects to `/app?mode=home&route=/portal-directory`)
+- File: `frontend/portal-directory.html` (was `portal.html`) — scannable directory of every page in SIGNOMY; the Portal view's non-redirecting source inside /app
 - **Data-driven** — fetches `pages.json` at load, builds sections from tileZero + layers
 - Automatically updates when `pages.json` changes — no code edits needed
 - Add a page → add to `pages.json` → portal shows it. Change status → dot color updates.

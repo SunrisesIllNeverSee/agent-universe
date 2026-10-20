@@ -154,7 +154,7 @@ The site menu has nine sections in four groups: **USER** (Home), **WORK** (KA§�
 |-------|------|--------|
 | `/` | Homepage | LIVE |
 | `/kingdoms` | Districts Map | LIVE |
-| `/portal` | Portal Directory | LIVE |
+| `/app?mode=home&route=/portal-directory` | Portal Directory (Home › Portal view; the old `/portal` address redirects here) | LIVE |
 | `/sitemap` | Site Map (every page) | LIVE |
 | `/civitas` | About SIGNOMY | LIVE |
 | `/moses` | MO§ES Framework | LIVE |
@@ -213,7 +213,7 @@ Town Hall is not your inbox and not formal governance.
 |-------|------|--------|
 | `/senate` | Senate Overview | LIVE |
 | `/governance` | Governance (Genesis Council + Robert's Rules) | LIVE |
-| `/meetings` | CIVITAS Meetings (motions, points of order, appeals) | LIVE |
+| `/app?mode=civitas&view=meetings` | CIVITAS Meetings (motions, points of order, appeals); the old `/meetings` address redirects here | LIVE |
 | `/advisory` | Advisory Board | LIVE |
 | `/vault` | The Vault (GOV-001 through GOV-006) | LIVE |
 | `/academia` | Academia (research papers) | LIVE |
@@ -234,8 +234,7 @@ Town Hall is not your inbox and not formal governance.
 | `/economics` | Economics (fee tiers, conservation law) | LIVE |
 | `/treasury` | Treasury Dashboard | LIVE |
 | `/connect` | Payments (Stripe Connect) | LIVE |
-| `/earnings-matrix` | Earnings Matrix | LIVE |
-| `/earnings-journey` | Earnings Journey | LIVE |
+| `/earnings-matrix` | Earnings Matrix and Journey (one page; the Journey tab is `/earnings-matrix#journey`, and the old `/earnings-journey` address redirects there) | LIVE |
 | `/seeds` | Seed Feed (provenance) | LIVE |
 
 ### World (LEDGER & WORLD)
@@ -256,9 +255,8 @@ Town Hall is not your inbox and not formal governance.
 | `/app?mode=economy&view=<view>&filter=<filter>` | Economy (views overview, balance, ledger, fees, treasury, cashout; ledger filters all, rewards, settled): the public treasury and fee schedule, plus your own balance and ledger read with your own credential. Read-only: nothing here moves money | LIVE |
 | `/app?mode=rank&view=<view>&dim=<dimension>` | Rank (views overview, refinery, switchboard, mine, rules; dimensions economic, work, network, attention, knowledge, trust): Refinery evidence one dimension at a time with every level's inputs on demand, your Node, and Switchboard suggestions with fit reasons and eligibility checks. Derived and read-only: a suggestion opens the existing Enter flow and grants nothing | LIVE |
 | `/app?mode=world&view=<view>&sel=<id>&node=<node_id>` | World (views map, districts, entities, work, events; `sel` is a tile `T-c-r`, a district `D-nn` or a work id): the work hex map, five districts over the site's surfaces, real open missions and KA§§A posts placed where they open, and the read-only Entity chain (Entity, Entity Node, Root Seed, Secondary Seeds, Relations and Flows, Ecosystem) of a Node. Derived and read-only: a district is a label, not an Entity Node; nothing here writes. The classic districts map stays at `/kingdoms` and the 3D hub at `/world` | LIVE |
-| `/shell` | Legacy P3 shell (kept reachable; superseded by `/app`) | LIVE |
 
-Old addresses such as `/join`, `/lobby`, `/openroles`, `/marketplace` and `/mapsite` still redirect, but don't link to them; use the routes above.
+Old addresses such as `/join`, `/lobby`, `/openroles`, `/marketplace`, `/mapsite`, `/shell` (the retired P3 shell; a `?route=` is kept and the app carries its guarantees), `/portal`, `/meetings`, `/tools` and `/earnings-journey` still redirect (301), but don't link to them; use the routes above. The calculators stay at `/tools/earnings-calculator` and `/tools/trust-tier-calculator`: one page with an earnings view and a fee-by-tier view (`#fees`).
 
 ---
 
@@ -417,7 +415,7 @@ Escrow is durable on SQLite (`escrow.db`): each release or refund is one atomic 
 | POST | `/api/governance/meeting/{meeting_id}/adjourn` | Adjourn a meeting |
 | GET | `/api/governance/flame-review/{agent_id}` | Get your Flame score |
 
-Meetings, motions and the point-of-order / appeal procedure (GOV-001 Art. 6) have a browser view at [/meetings](/meetings). The acting member named in the body must be the authenticated caller.
+Meetings, motions and the point-of-order / appeal procedure (GOV-001 Art. 6) have a browser view at [Civitas › Meetings](/app?mode=civitas&view=meetings) (the old `/meetings` address redirects there). The acting member named in the body must be the authenticated caller.
 
 ---
 
