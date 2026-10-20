@@ -38,7 +38,7 @@ def _bearer(tok):
 # ── O19: one Seed filter for the board and the per-agent compute ────────────
 
 def _seed(creator_id, creator_type, n, source_type="post"):
-    return {"creator_id": creator_id, "creator_type": creator_type, "seed_type": "planted",
+    return {"doi": f"10.0/s{n}", "creator_id": creator_id, "creator_type": creator_type, "seed_type": "planted",
             "source_type": source_type, "source_id": f"s{n}", "metadata": {"n": n}, "trace_id": f"t{n}"}
 
 
@@ -85,18 +85,19 @@ def test_t14_threads_list_accepts_api_key(client):
 
 def test_t14_referrals_and_stake_routes_resolve_api_key(client):
     a = _agent(client)
-    # Past the credential check the route reports its own errors, never 401.
-    r = client.post("/api/kassa/referrals", headers=_bearer(a["key"]),
+    # Past the credential check the route reports its own errors, never 401. (POST /api/kassa/referrals
+    # is also operator-gated at the edge, so the probe carries the admin header as well.)
+    r = client.post("/api/kassa/referrals", headers={**_bearer(a["key"]), **ADMIN},
                     json={"source_post_id": "nope-1", "target_post_id": "nope-2"})
     assert r.status_code == 404, r.text
     r = client.post("/api/kassa/posts/nope-1/stake", headers=_bearer(a["key"]), json={})
     assert r.status_code != 401, r.text
     r = client.delete("/api/kassa/stakes/nope", headers=_bearer(a["key"]))
     assert r.status_code == 404, r.text
-    for call in (lambda h: client.post("/api/kassa/referrals", headers=h, json={}),
-                 lambda h: client.post("/api/kassa/posts/x/stake", headers=h, json={}),
-                 lambda h: client.delete("/api/kassa/stakes/x", headers=h)):
-        assert call({}).status_code == 401
+    # and with no credential they still refuse
+    assert client.post("/api/kassa/referrals", headers=ADMIN, json={}).status_code == 401
+    assert client.post("/api/kassa/posts/x/stake", json={}).status_code == 401
+    assert client.delete("/api/kassa/stakes/x").status_code == 401
 
 
 def test_t14_revoked_api_key_is_refused_on_the_jwt_routes(client, admin_client):
