@@ -930,8 +930,13 @@ async function loadTierLadder(data) {
 }
 
 // ── PROCEED TO UNIVERSE ───────────────────────────────────────
+// The stored return path is only trusted if it is a same-site path: '//evil.site',
+// '/\\evil.site', absolute URLs and control characters fall back to '/' (T14).
+function safeReturnTo(v) {
+  return (typeof v === 'string' && /^\/(?![\/\\])[^\\\u0000-\u001f]*$/.test(v)) ? v : '/';
+}
 function proceed() {
-  const redirect = localStorage.getItem('au_return_to') || '/';
+  const redirect = safeReturnTo(localStorage.getItem('au_return_to'));
   localStorage.removeItem('au_return_to');
   window.location.href = redirect;
 }
@@ -975,7 +980,7 @@ function proceed() {
     'letter-spacing:0.1em;cursor:pointer;';
   continueBtn.textContent = '▶ CONTINUE AS THIS IDENTITY';
   continueBtn.onclick = function() {
-    const redirect = localStorage.getItem('au_return_to') || '/';
+    const redirect = safeReturnTo(localStorage.getItem('au_return_to'));
     localStorage.removeItem('au_return_to');
     window.location.href = redirect;
   };
