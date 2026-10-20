@@ -317,7 +317,7 @@ Auth key: **JWT** = Bearer JWT from `/api/provision/login`; **api_key** = Bearer
 ### World & Entity Nodes (derived, read-only)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/world/map?layers=` | public: the 10 x 10 hex geometry, five districts, 100 tiles, requested layers (missions, market, governance, economy, seeds; economy is a count and is suppressed under five) and 24h / 30d activity. A district is a label, never a Node |
+| GET | `/api/world/map?layers=&sky=` | public: the 10 x 10 hex geometry, five districts, 100 tiles, requested layers (missions, market, governance, economy, seeds; economy is a count and is suppressed under five) and 24h / 30d activity. With the seeds layer it also carries `tile_activity` (each attributable surface's own Seed counts; a tile not listed has no per-tile source). `sky=true` adds `sky`: one star per public Seed a district can claim (id, kind root or secondary, district, day, recent, recorded parent ids, source type; newest first, Root Seeds always, capped at 3000), with `linked` honest at 0 when no parent is recorded. A district is a label, never a Node |
 | GET | `/api/world/districts/{district_id}` | public: one district's tiles and up to ten live Node entry points |
 | GET | `/api/nodes` | public: live Entity Nodes (Entity and Node as separate objects; dormant Nodes hidden) |
 | GET | `/api/nodes/{node_id}` | public: one Entity Node (the Entity chain header; your own Node adds your own fields) |

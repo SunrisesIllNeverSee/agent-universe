@@ -343,7 +343,7 @@ window.SIGNOMY_WORLD = (function () {
     S.gSkyL.innerHTML = ''; S.gSky.innerHTML = ''; S.gSkyM.innerHTML = ''; S.starEls = {}; S.skyHi = null;
     S.svg.classList.toggle('wd-sky-on', skyVisible());
     if (!skyVisible()) return;
-    var K = W.K, rm = reduced();
+    var K = W.K, rm = reduced(), dense = K.list.length > 1200, budget = 80;     // an SVG repaints whole while anything animates: keep the twinkle to the newest few, none when dense
     K.list.forEach(placeStar);
     if (K.edges) {
       var d = [];
@@ -366,11 +366,12 @@ window.SIGNOMY_WORLD = (function () {
         S.starEls[st.id] = g;
       } else {
         var r = 1.35 + 2.1 * sz;
-        if (st.recent) {
-          el('circle', { 'class': 'wd-star-halo', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 5, fill: 'url(#wd-skH)', 'pointer-events': 'none', style: '--sr:' + (r * 4.2).toFixed(1) + (rm ? '' : ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's') }, S.gSky);
+        var tw = st.recent && !rm && !dense && budget-- > 0;
+        if (st.recent && !dense) {
+          el('circle', { 'class': 'wd-star-halo' + (tw ? '' : ' st'), cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 5, fill: 'url(#wd-skH)', 'pointer-events': 'none', style: '--sr:' + (r * 4.2).toFixed(1) + (tw ? ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's' : '') }, S.gSky);
           el('circle', { 'class': 'wd-star-ring', cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 3, fill: 'none', 'pointer-events': 'none', style: '--sr:' + (r + 2.6).toFixed(1) }, S.gSky);
         }
-        var c = el('circle', { 'class': 'wd-star wd-star-s' + (st.recent ? ' wd-star-recent' : ''), 'data-star': st.id, cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 1.6, fill: rgb(base), style: '--sr:' + r.toFixed(2) + ';opacity:' + (0.78 + 0.22 * sz).toFixed(2) + (st.recent && !rm ? ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's' : '') }, S.gSky);
+        var c = el('circle', { 'class': 'wd-star wd-star-s' + (tw ? ' wd-star-recent' : ''), 'data-star': st.id, cx: st.x.toFixed(1), cy: st.y.toFixed(1), r: 1.6, fill: rgb(base), style: '--sr:' + r.toFixed(2) + ';opacity:' + (0.78 + 0.22 * sz).toFixed(2) + (tw ? ';animation-delay:' + (-hash(st.id + 'd') * 3).toFixed(2) + 's' : '') }, S.gSky);
         S.starEls[st.id] = c;
       }
     });

@@ -253,3 +253,8 @@ def test_sky_copy_is_honest_and_no_new_endpoint_is_read():
         assert lit in WORLD, lit
     lits = set(re.findall(r"'(/api/[A-Za-z0-9_/\-]*)", WORLD))
     assert "/api/world/map" in lits and not any("sky" in x or "/api/world/seeds" in x for x in lits)
+
+
+def test_a_dense_sky_stops_animating_and_drops_halos():
+    draw = WORLD.split("function drawSky")[1].split("function drawSkyMarks")[0]
+    assert "dense = K.list.length > 1200" in draw and "budget-- > 0" in draw and "st.recent && !dense" in draw
