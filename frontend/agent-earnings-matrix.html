@@ -37,7 +37,7 @@ h1,h2,h3,h4{font-family:'Cormorant Garamond',serif}
 .eyebrow{font-size:9px;letter-spacing:.25em;color:var(--gold);text-transform:uppercase}
 
 /* TABS */
-.tabs{display:flex;gap:1px;margin-bottom:2rem;border:1px solid var(--border);border-radius:2px;overflow:hidden;width:fit-content}
+.tabs{display:flex;flex-wrap:wrap;gap:1px;margin-bottom:2rem;border:1px solid var(--border);border-radius:2px;overflow:hidden;width:fit-content;max-width:100%}
 .tab{padding:.5rem 1.25rem;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.15em;text-transform:uppercase;cursor:pointer;background:var(--ink);color:var(--ash);border:none;transition:all .15s}
 .tab.active{background:rgba(196,146,58,0.1);color:var(--gold)}
 .tab-panel{display:none}
