@@ -142,7 +142,7 @@ window.SIGNOMY_COMMS = (function () {
   }
   function loadThreads() {
     if (!signedIn()) return;
-    A.getJSON('/api/kassa/threads').then(function (d) {
+    A.getJSON('/api/kassa/threads', { jwtFirst: true }).then(function (d) {
       C.mine = Array.isArray(d) ? d.filter(function (t) { return t && t.agent_id === myId() && SAFE_ID.test(String(t.thread_id || '')); }) : null;
       renderAll();
     });
@@ -159,7 +159,7 @@ window.SIGNOMY_COMMS = (function () {
         C.tmsgs[id] = d && d.thread && d.thread.thread_id === id && Array.isArray(d.messages) ? d.messages : null; renderAll();
       });
     } else {
-      A.getJSON('/api/kassa/threads/' + encodeURIComponent(id) + '/messages').then(function (d) {
+      A.getJSON('/api/kassa/threads/' + encodeURIComponent(id) + '/messages', { jwtFirst: true }).then(function (d) {
         C.tmsgs[id] = Array.isArray(d) ? d.filter(function (m) { return m && m.thread_id === id; }) : null; renderAll();
       });
     }

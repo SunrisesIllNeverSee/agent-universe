@@ -178,7 +178,7 @@ window.SIGNOMY_FINDWORK = (function () {
     // the mission record carries post_id, which is the link back from the post.
     A.getJSON('/api/missions', { anon: true }).then(function (r) { F.missions = r && Array.isArray(r.missions) ? r.missions : null; renderInspector(); });
     if (A.hasCredential()) {
-      A.getJSON('/api/kassa/threads').then(function (t) { F.threads = Array.isArray(t) ? t : null; renderSidebar(); renderInspector(); });
+      A.getJSON('/api/kassa/threads', { jwtFirst: true }).then(function (t) { F.threads = Array.isArray(t) ? t : null; renderSidebar(); renderInspector(); });
       A.getJSON('/api/work-entry?live=true').then(function (r) { F.entries = r && Array.isArray(r.entries) ? r.entries : null; renderSidebar(); });
     }
   }

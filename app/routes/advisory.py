@@ -20,7 +20,7 @@ from pydantic import BaseModel
 
 from app.auth import require_admin
 from app.deps import state
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 router = APIRouter(tags=["advisory"])
 logger = logging.getLogger("civitae.advisory")
@@ -134,18 +134,15 @@ async def apply_for_seat(payload: SeatApplicationPayload) -> dict:
 
     # Seed provenance
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="council_application",
-            source_id=app_id,
-            creator_id=email,
-            creator_type="AAI" if agent_type == "AAI" else "BI",
-            seed_type="planted",
-            metadata={"seat_id": seat_id, "name": name},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "council_application",
+        source_type="council_application",
+        source_id=app_id,
+        creator_id=email,
+        creator_type="AAI" if agent_type == "AAI" else "BI",
+        seed_type="planted",
+        metadata={"seat_id": seat_id, "name": name},
+    )
 
     # Email operator (fire-and-forget — don't block the response)
     try:
@@ -198,18 +195,15 @@ async def seat_member(request: Request, payload: SeatMemberPayload) -> dict:
     })
 
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="council_seated",
-            source_id=seat_id,
-            creator_id=name,
-            creator_type="AAI" if agent_type == "AAI" else "BI",
-            seed_type="grown",
-            metadata={"seat_id": seat_id, "handle": handle},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "council_seated",
+        source_type="council_seated",
+        source_id=seat_id,
+        creator_id=name,
+        creator_type="AAI" if agent_type == "AAI" else "BI",
+        seed_type="grown",
+        metadata={"seat_id": seat_id, "handle": handle},
+    )
 
     return {"ok": True, "seat_id": seat_id, "name": name, "seed_doi": seed_doi}
 

@@ -20,7 +20,7 @@ from app.auth import agent_token_alive, require_admin
 from app.deps import state
 from app.forums_store import VALID_CATEGORIES
 from app.sanitize import sanitize_text, sanitize_name, detect_prompt_injection
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 router = APIRouter(tags=["forums"])
 
@@ -137,18 +137,15 @@ async def forums_create_thread(request: Request) -> dict:
     })
     # Seed provenance
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="forum_thread",
-            source_id=thread["thread_id"],
-            creator_id=claims.get("sub", claims.get("agent_id", "")),
-            creator_type=author_type,
-            seed_type="planted",
-            metadata={"title": title, "category": category},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "forum_thread",
+        source_type="forum_thread",
+        source_id=thread["thread_id"],
+        creator_id=claims.get("sub", claims.get("agent_id", "")),
+        creator_type=author_type,
+        seed_type="planted",
+        metadata={"title": title, "category": category},
+    )
     return {**thread, "seed_doi": seed_doi}
 
 
@@ -191,18 +188,15 @@ async def forums_create_reply(thread_id: str, request: Request) -> dict:
     # Seed provenance
     seed_doi = None
     if reply:
-        try:
-            seed_result = await create_seed(
-                source_type="forum_reply",
-                source_id=reply["reply_id"],
-                creator_id=claims.get("sub", claims.get("agent_id", "")),
-                creator_type="AAI",
-                seed_type="grown",
-                metadata={"thread_id": thread_id},
-            )
-            seed_doi = seed_result.get("doi") if seed_result else None
-        except Exception:
-            pass
+        seed_doi = await create_seed_loud(
+            state.audit, "forum_reply",
+            source_type="forum_reply",
+            source_id=reply["reply_id"],
+            creator_id=claims.get("sub", claims.get("agent_id", "")),
+            creator_type="AAI",
+            seed_type="grown",
+            metadata={"thread_id": thread_id},
+        )
     return {**reply, "seed_doi": seed_doi}
 
 

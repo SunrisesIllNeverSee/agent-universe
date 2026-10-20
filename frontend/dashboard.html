@@ -437,7 +437,8 @@
       const data = await res.json();
       storeAuth(agentId, key, data);
       const next = new URLSearchParams(location.search).get('next');
-      if (next && next.startsWith('/')) { location.href = next; return; }
+      // Same-site path only: '//evil.site', '/\\evil.site' and control characters are refused (T14).
+      if (next && /^\/(?![\/\\])[^\\\u0000-\u001f]*$/.test(next)) { location.href = next; return; }
       renderDashboard(data, key);
     } catch {
       // If server is offline, try localStorage fallback

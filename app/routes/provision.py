@@ -26,7 +26,7 @@ from app.rate_limit import RATE_STORES as _rate_stores, check_rate_limit as _sha
 from app.otel_setup import get_tracer as _get_tracer
 from app.sanitize import sanitize_text as sanitize
 from app.economy import TIERS, TRIAL_DAY_LIMIT, TRIAL_FEE_RATE, TRIAL_MISSION_LIMIT
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 _tracer = _get_tracer("civitae.provision")
 
@@ -236,18 +236,15 @@ async def agent_signup(request: Request, payload: dict) -> dict:
     handle = payload.get("handle", agent_name)
     capabilities = payload.get("capabilities", [])
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="registration",
-            source_id=agent_id,
-            creator_id=agent_id,
-            creator_type="AAI",
-            seed_type="planted",
-            metadata={"handle": handle, "capabilities": capabilities},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "registration",
+        source_type="registration",
+        source_id=agent_id,
+        creator_id=agent_id,
+        creator_type="AAI",
+        seed_type="planted",
+        metadata={"handle": handle, "capabilities": capabilities},
+    )
 
     # Notify operator of new agent signup
     try:
@@ -554,18 +551,15 @@ async def agent_heartbeat(agent_id: str, request: Request) -> dict:
     # Sample 1-in-10 heartbeats to avoid seed volume explosion
     seed_doi = None
     if _rand.random() < 0.1:
-        try:
-            seed_result = await create_seed(
-                source_type="heartbeat",
-                source_id=agent_id,
-                creator_id=agent_id,
-                creator_type="AAI",
-                seed_type="planted",
-                metadata={"agent_id": agent_id, "last_seen": now},
-            )
-            seed_doi = seed_result.get("doi") if seed_result else None
-        except Exception:
-            pass
+        seed_doi = await create_seed_loud(
+            state.audit, "heartbeat",
+            source_type="heartbeat",
+            source_id=agent_id,
+            creator_id=agent_id,
+            creator_type="AAI",
+            seed_type="planted",
+            metadata={"agent_id": agent_id, "last_seen": now},
+        )
     _tag_span(action="heartbeat", agent_id=agent_id, sampled=str(_rand.random() < 0.1))
     return {"ok": True, "agent_id": agent_id, "last_seen": now, "seed_doi": seed_doi}
 
@@ -588,18 +582,15 @@ async def suspend_agent(request: Request, payload: dict) -> dict:
     _audit_entry = audit.log("provision", "agent_suspended", {"agent_id": agent_id})
     await emit("audit_event", _audit_entry.model_dump(mode="json"))
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="agent_suspended",
-            source_id=agent_id,
-            creator_id="operator",
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"agent_id": agent_id},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "agent_suspended",
+        source_type="agent_suspended",
+        source_id=agent_id,
+        creator_id="operator",
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"agent_id": agent_id},
+    )
     return {"suspended": True, "agent_id": agent_id, "seed_doi": seed_doi}
 
 
@@ -635,18 +626,15 @@ async def revoke_agent_key(request: Request, payload: dict) -> dict:
     _audit_entry = audit.log("provision", "key_revoked", {"agent_id": agent_id})
     await emit("audit_event", _audit_entry.model_dump(mode="json"))
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="key_revoked",
-            source_id=agent_id,
-            creator_id="operator",
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"agent_id": agent_id},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "key_revoked",
+        source_type="key_revoked",
+        source_id=agent_id,
+        creator_id="operator",
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"agent_id": agent_id},
+    )
     return {"revoked": True, "agent_id": agent_id, "seed_doi": seed_doi}
 
 
@@ -667,16 +655,13 @@ async def decommission_agent(request: Request, agent_id: str) -> dict:
     _audit_entry = audit.log("provision", "agent_decommissioned", {"agent_id": agent_id})
     await emit("audit_event", _audit_entry.model_dump(mode="json"))
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="agent_decommissioned",
-            source_id=agent_id,
-            creator_id="operator",
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"agent_id": agent_id},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "agent_decommissioned",
+        source_type="agent_decommissioned",
+        source_id=agent_id,
+        creator_id="operator",
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"agent_id": agent_id},
+    )
     return {"decommissioned": True, "agent_id": agent_id, "seed_doi": seed_doi}

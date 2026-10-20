@@ -100,12 +100,22 @@ def _poster_mail_target(poster_email: str, poster_agent: dict | None) -> str:
 
 
 def _get_agent_from_token(request: Request) -> dict:
-    """Extract and validate JWT from Authorization header. Raises HTTPException on failure."""
+    """Resolve the acting agent from either credential door (JWT or provision api_key).
+
+    Both resolve to the same registered agent (T14: one credential works everywhere).
+    JWT keeps its original status codes (401 invalid, 403 superseded/inactive); an api_key
+    that is revoked, inactive or unknown is a 401. Raises HTTPException on failure.
+    """
     auth = request.headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Bearer token")
     claims = _verify_jwt(auth[7:])
     if not claims:
+        from app.auth import active_agent_from_bearer
+        key_agent = active_agent_from_bearer(
+            request, state.runtime.registry, state.runtime.revoked_keys)
+        if key_agent is not None:
+            return key_agent
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     agent = next((r for r in state.runtime.registry if r.get("agent_id") == claims.get("sub", claims.get("agent_id", ""))), None)
     if not agent_token_alive(agent, claims):

@@ -113,7 +113,7 @@ window.SIGNOMY_HOME = (function () {
     A.getJSON('/api/economy/tiers', { anon: true }).then(function (d) { H.tiers = d && d.tiers ? d.tiers : null; renderCanvas(); });
     loadEntries();
     loadMoney();
-    A.getJSON('/api/kassa/threads').then(function (d) { H.threads = Array.isArray(d) ? d : null; renderAll(); });
+    A.getJSON('/api/kassa/threads', { jwtFirst: true }).then(function (d) { H.threads = Array.isArray(d) ? d : null; renderAll(); });
     A.getJSON('/api/agent/inbox?limit=20').then(function (d) { H.inbox = d && d.agent_id === me ? d : null; renderAll(); });
   }
   function loadEntries() {
