@@ -1029,7 +1029,7 @@ class MCPBridge:
                     # Public profile view — operator_contact is documented as
                     # "not shown publicly" (registration field spec) and is
                     # stripped from public post projections; strip it here too.
-                    return {k: v for k, v in found.items() if k not in ("key_hash", "key_prefix", "signup_ip", "operator_contact")}
+                    return {k: v for k, v in found.items() if k not in ("key_hash", "key_prefix", "key_bits", "key_issued_at", "signup_ip", "operator_contact")}
                 if api_key:
                     agent = _agent_from_key(api_key)
                     if not agent:
