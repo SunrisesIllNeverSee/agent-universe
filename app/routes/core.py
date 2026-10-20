@@ -36,7 +36,7 @@ from app.models import (
     SystemUpdate,
     VaultSelection,
 )
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 
 class GovernanceCheckPayload(BaseModel):
@@ -253,18 +253,15 @@ async def load_context(payload: VaultSelection) -> dict:
     await state.emit("vault_updated", {"loaded_context": loaded})
     await state.emit("audit_event", _audit_entry.model_dump(mode="json"))
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="vault_loaded",
-            source_id=payload.file,
-            creator_id="operator",
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"file": payload.file},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "vault_loaded",
+        source_type="vault_loaded",
+        source_id=payload.file,
+        creator_id="operator",
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"file": payload.file},
+    )
     return {"loaded_context": loaded, "seed_doi": seed_doi}
 
 
@@ -344,18 +341,15 @@ async def upload_vault_file(
     await state.emit("vault_updated", {"loaded_context": loaded})
     await state.emit_audit_since(_ac)
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="vault_upload",
-            source_id=safe_name,
-            creator_id="operator",
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"file": safe_name, "category": category, "size": len(content)},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "vault_upload",
+        source_type="vault_upload",
+        source_id=safe_name,
+        creator_id="operator",
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"file": safe_name, "category": category, "size": len(content)},
+    )
     return {
         "uploaded": safe_name,
         "category": category,

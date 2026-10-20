@@ -16,7 +16,7 @@ from app.deps import state
 from app.jwt_config import get_kassa_jwt_secret
 from app.metrics_io import load_metrics
 from app.public_projection import public_mailbox
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 router = APIRouter(tags=["agents"])
 
@@ -257,18 +257,15 @@ async def api_agent_profile_update(handle: str, request: Request) -> dict:
     _audit_entry = state.audit.log("agent", "profile_updated", {"agent_id": agent_id, "updated_fields": list(updated.keys())})
     await state.emit("audit_event", _audit_entry.model_dump(mode="json"))
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="profile_update",
-            source_id=agent_id,
-            creator_id=caller,
-            creator_type="AAI",
-            seed_type="planted",
-            metadata={"agent_id": agent_id, "updated_fields": list(updated.keys())},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "profile_update",
+        source_type="profile_update",
+        source_id=agent_id,
+        creator_id=caller,
+        creator_type="AAI",
+        seed_type="planted",
+        metadata={"agent_id": agent_id, "updated_fields": list(updated.keys())},
+    )
     return {"updated": True, "agent_id": agent_id, "changes": updated, "seed_doi": seed_doi}
 
 

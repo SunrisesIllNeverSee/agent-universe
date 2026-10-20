@@ -20,7 +20,7 @@ from typing import Any
 
 from app.deps import state
 from app.metrics_io import atomic_write, load_metrics, save_metrics
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 router = APIRouter(tags=["metrics"])
 
@@ -111,18 +111,15 @@ async def log_agent_metric(payload: AgentMetricPayload) -> dict:
     # Seed only significant events — skip high-volume message_sent/cost/revenue
     seed_doi = None
     if event in ("mission_complete", "mission_failed", "governance_check", "governance_violation"):
-        try:
-            seed_result = await create_seed(
-                source_type="metric_logged",
-                source_id=f"{agent_id}-{event}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}",
-                creator_id=agent_id,
-                creator_type="AAI",
-                seed_type="planted",
-                metadata={"agent_id": agent_id, "event": event},
-            )
-            seed_doi = seed_result.get("doi") if seed_result else None
-        except Exception:
-            pass
+        seed_doi = await create_seed_loud(
+            state.audit, "metric_logged",
+            source_type="metric_logged",
+            source_id=f"{agent_id}-{event}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}",
+            creator_id=agent_id,
+            creator_type="AAI",
+            seed_type="planted",
+            metadata={"agent_id": agent_id, "event": event},
+        )
     return {"logged": True, "agent_id": agent_id, "event": event, "seed_doi": seed_doi}
 
 
@@ -209,16 +206,13 @@ async def log_mission_metric(payload: MissionMetricPayload) -> dict:
     save_metrics(m)
     seed_doi = None
     if event == "ended":
-        try:
-            seed_result = await create_seed(
-                source_type="mission_metric",
-                source_id=mission_id,
-                creator_id="operator",
-                creator_type="BI",
-                seed_type="planted",
-                metadata={"mission_id": mission_id, "outcome": payload.outcome},
-            )
-            seed_doi = seed_result.get("doi") if seed_result else None
-        except Exception:
-            pass
+        seed_doi = await create_seed_loud(
+            state.audit, "mission_metric",
+            source_type="mission_metric",
+            source_id=mission_id,
+            creator_id="operator",
+            creator_type="BI",
+            seed_type="planted",
+            metadata={"mission_id": mission_id, "outcome": payload.outcome},
+        )
     return {"logged": True, "mission_id": mission_id, "event": event, "seed_doi": seed_doi}

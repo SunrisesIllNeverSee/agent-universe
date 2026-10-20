@@ -219,18 +219,16 @@ async def public_contact(request: Request, payload: dict) -> dict:
     state.audit.log("contact", "form_submitted", {"id": contact_id})
 
     # Seed provenance
-    try:
-        from app.seeds import create_seed
-        await create_seed(
-            source_type="contact",
-            source_id=contact_id,
-            creator_id=email,
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"name": name, "subject": subject},
-        )
-    except Exception:
-        pass
+    from app.seeds import create_seed_loud
+    await create_seed_loud(
+        state.audit, "contact",
+        source_type="contact",
+        source_id=contact_id,
+        creator_id=email,
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"name": name, "subject": subject},
+    )
 
     # Email operator (fire-and-forget — don't block the response)
     try:

@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.deps import state
-from app.seeds import create_seed
+from app.seeds import create_seed, create_seed_loud
 
 router = APIRouter(tags=["boost"])
 
@@ -117,18 +117,15 @@ async def boost_post(post_id: str, payload: BoostPostPayload, request: Request) 
     state.audit.log("boost", "post_boosted", {"post_id": post_id, "boost_id": boost_id, "duration": duration})
 
     seed_doi = None
-    try:
-        seed_result = await create_seed(
-            source_type="boost",
-            source_id=boost_id,
-            creator_id=agent_id or "operator",
-            creator_type="BI",
-            seed_type="planted",
-            metadata={"post_id": post_id, "duration_hours": duration},
-        )
-        seed_doi = seed_result.get("doi") if seed_result else None
-    except Exception:
-        pass
+    seed_doi = await create_seed_loud(
+        state.audit, "boost",
+        source_type="boost",
+        source_id=boost_id,
+        creator_id=agent_id or "operator",
+        creator_type="BI",
+        seed_type="planted",
+        metadata={"post_id": post_id, "duration_hours": duration},
+    )
 
     return {"ok": True, "boost_id": boost_id, "post_id": post_id, "expires_at": (now + timedelta(hours=duration)).isoformat(), "seed_doi": seed_doi}
 
