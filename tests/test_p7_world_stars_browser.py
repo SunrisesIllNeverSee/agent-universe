@@ -73,7 +73,10 @@ def _start(tmp_path_factory, linked):
     with open(root / "data" / "seeds.jsonl", "a") as f:
         for r in rows:
             f.write(json.dumps(r, separators=(",", ":")) + "\n")
-    return url, proc, len(rows) + 1
+    # the server itself plants a few document Seeds at start-up, so the expected count is what the API says
+    drawn = httpx.get(url + "/api/world/map?layers=seeds&sky=1", timeout=10).json()["sky"]["drawn"]
+    assert drawn >= len(rows) + 1
+    return url, proc, drawn
 
 
 @pytest.fixture(scope="module")
@@ -121,8 +124,9 @@ def test_stars_draw_from_real_seeds_lines_only_where_parents_are_recorded_and_to
     ctx, page, bad, writes = _open(browser, url)
     assert page.evaluate("document.querySelectorAll('.wd-star').length") == n
     assert page.evaluate("document.querySelectorAll('.wd-star-r').length") == 1            # the one Root Seed
+    assert page.evaluate("document.querySelectorAll('.wd-star-s').length") == n - 1
     assert page.evaluate("!!document.querySelector('.wd-sky-lines')")
-    assert "3 linked" in page.inner_text("[data-testid=sky-card]") or "linked" in page.inner_text("[data-testid=sky-card]")
+    assert f"{n} Seeds · 3 linked" in page.inner_text("[data-testid=sky-card]")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     # the sub-switch of the Seeds layer turns the whole layer off and on again
     page.click("[data-testid=sky-switch]")
