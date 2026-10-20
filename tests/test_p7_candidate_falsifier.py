@@ -21,7 +21,9 @@ def test_a_mission_settles_once(client):
         again = client.post(f"/api/missions/{mid}/end", headers=who, json=body)
         assert again.status_code == 409 and again.json()["code"] == "already_settled", again.text
     assert state.economy.treasury.balance(entrant["id"]) == paid
-    assert client.get(f"/api/missions/{mid}").json()["payouts"], "the payout record survives a second end"
+    from app.routes.missions import _load_missions
+    kept = next(m for m in _load_missions() if m["id"] == mid)
+    assert kept["payouts"], "the payout record survives a second end"
 
 
 def test_a_mission_ended_without_payout_can_still_be_ended_again(client):
