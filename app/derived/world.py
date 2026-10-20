@@ -13,7 +13,8 @@ from typing import Any
 from app.derived import nodes as nodes_mod
 from app.derived.evidence import EvidenceSnapshot, parse_ts
 from app.derived.projection import (
-    PUBLIC_DISTRICT_FIELDS, PUBLIC_TILE_FIELDS, combined_config_hash, derivation, load_config, project,
+    PUBLIC_DISTRICT_FIELDS, PUBLIC_STAR_FIELDS, PUBLIC_TILE_ACTIVITY_FIELDS, PUBLIC_TILE_FIELDS,
+    combined_config_hash, derivation, load_config, project,
 )
 
 WORLD_CONFIG = "world_districts.json"
@@ -144,12 +145,120 @@ def _district_view(snap: EvidenceSnapshot, district: dict, tiles: list[dict], cf
     return view, seeds
 
 
+def _tile_activity(snap: EvidenceSnapshot, tiles: list[dict], cfg: dict) -> dict[str, dict]:
+    """Per-tile Seed activity, only for tiles whose surface has a configured source-type list
+    (``tile_seed_sources``). A tile with no entry is absent: the map falls back to its district value.
+    Counts and a 24h flag only; no creator, no amounts."""
+    src = {k: set(v) for k, v in (cfg.get("tile_seed_sources") or {}).items()
+           if not k.startswith("_") and isinstance(v, list)}
+    if not src:
+        return {}
+    window = timedelta(days=int(cfg.get("activity_window_days", 30)))
+    pulse = timedelta(hours=int(cfg.get("pulse_window_hours", 24)))
+    by_type: dict[str, list[dict]] = defaultdict(list)
+    for s in snap.seeds:
+        by_type[str(s.get("source_type"))].append(s)
+    out: dict[str, dict] = {}
+    for t in tiles:
+        types = src.get(t.get("surface") or "")
+        if types is None:
+            continue
+        total = n30 = 0
+        hot = False
+        for ty in types:
+            for s in by_type.get(ty, ()):
+                total += 1
+                ts = parse_ts(s.get("created_at"))
+                if ts is None:
+                    continue
+                age = snap.as_of - ts
+                if age <= window:
+                    n30 += 1
+                if age <= pulse:
+                    hot = True
+        out[t["id"]] = project({"seeds": total, "seeds_30d": n30, "pulse_24h": hot}, PUBLIC_TILE_ACTIVITY_FIELDS)
+    return out
+
+
+def sky(snap: EvidenceSnapshot, cfg: dict | None = None) -> dict:
+    """Seeds as stars: one public star per Seed a district can claim (newest first, Root Seeds always in,
+    capped), with parent links only between stars that are both present. Honest: ``linked`` is how many
+    stars have a recorded parent (0 today in production, so no line is ever invented)."""
+    cfg = cfg if cfg is not None else _world_cfg()[0]
+    scfg = cfg.get("sky") or {}
+    cap = max(1, int(scfg.get("cap", 3000)))
+    recent = timedelta(days=int(scfg.get("recent_days", 7)))
+    root_district = scfg.get("root_district")
+    districts = {d["id"]: d for d in cfg.get("districts", [])}
+    if root_district not in districts:
+        root_district = None
+    src_district: dict[str, str] = {}
+    for d in cfg.get("districts", []):
+        for ty in d.get("seed_source_types") or []:
+            src_district.setdefault(ty, d["id"])
+    nodes_cfg, _ = load_config("nodes.json")
+    exclude = set(nodes_cfg.get("secondary_seed_exclude_source_types", []))
+    g = nodes_mod.graph(snap)
+    root_dois = {n["_root"]["doi"] for n in g.nodes.values() if n.get("_root") and n["_root"].get("doi")}
+
+    def day(s: dict) -> str:
+        return str(s.get("created_at") or "")[:10]
+
+    roots: list[tuple[dict, str]] = []
+    others: list[tuple[dict, str]] = []
+    unplaced = 0
+    for s in snap.seeds:
+        doi = s.get("doi")
+        if not doi:
+            continue
+        if doi in root_dois:
+            if root_district:
+                roots.append((s, root_district))
+            else:
+                unplaced += 1
+            continue
+        ty = str(s.get("source_type"))
+        did = src_district.get(ty)
+        if ty in exclude or did is None:
+            unplaced += 1
+            continue
+        others.append((s, did))
+    order = lambda r: (r[0].get("created_at") or "", r[0].get("doi") or "")      # noqa: E731
+    roots.sort(key=order, reverse=True)
+    others.sort(key=order, reverse=True)
+    room = max(0, cap - len(roots))
+    picked = roots + others[:room]
+    truncated = len(others) > room
+    present = {s["doi"] for s, _ in picked}
+    stars = []
+    linked = 0
+    for s, did in picked:
+        pd = s.get("parent_doi")
+        parents = [pd] if pd and pd in present and pd != s["doi"] else []
+        if parents:
+            linked += 1
+        ts = parse_ts(s.get("created_at"))
+        stars.append(project({
+            "id": s["doi"], "kind": "root" if s["doi"] in root_dois else "secondary", "district_id": did,
+            "created_day": day(s), "recent": bool(ts is not None and snap.as_of - ts <= recent),
+            "parent_ids": parents, "source_type": str(s.get("source_type") or ""),
+        }, PUBLIC_STAR_FIELDS))
+    return {
+        "stars": stars, "drawn": len(stars), "roots": len(roots), "linked": linked,
+        "recorded_parent_links": sum(1 for s in snap.seeds if s.get("parent_doi")),
+        "unplaced": unplaced, "cap": cap, "truncated": truncated,
+        "note": ("Every public Seed a district can claim, newest first, Root Seeds always included. A line is drawn only "
+                 "where a Seed records a parent Seed that is also shown; no link is ever inferred. Position inside a "
+                 "district is decoration, not a location claim."),
+    }
+
+
 def _header(snap: EvidenceSnapshot, kind: str, cfg: dict, cfg_hash: str) -> dict:
     return derivation(kind, version=cfg.get("_version", "w0"), config_hash=cfg_hash, as_of=snap.as_of,
                       inputs_digest=snap.inputs_digest, evidence_counts=snap.evidence_counts)
 
 
-def world_map(snap: EvidenceSnapshot, layers: list[str] | None = None) -> dict:
+def world_map(snap: EvidenceSnapshot, layers: list[str] | None = None, *, with_sky: bool = False) -> dict:
     cfg, cfg_hash = _world_cfg()
     layers = layers if layers is not None else default_layers(cfg)
     layers = [l for l in cfg.get("layers", []) if l["id"] in layers]
@@ -161,7 +270,7 @@ def world_map(snap: EvidenceSnapshot, layers: list[str] | None = None) -> dict:
     g = nodes_mod.graph(snap)
     live = sum(1 for n in g.nodes.values() if n["status"] in nodes_mod.LIVE_STATUSES)
     grid = cfg.get("grid", {})
-    return {
+    body = {
         "geometry": {
             "layout": cfg.get("layout", "odd-r"), "orientation": "pointy-top",
             "cols": grid.get("cols"), "rows": grid.get("rows"),
@@ -180,6 +289,11 @@ def world_map(snap: EvidenceSnapshot, layers: list[str] | None = None) -> dict:
                          "note": "a district is a projection label, not an Entity Node; candidates never appear on the map"},
         "derivation": _header(snap, "world_map", cfg, cfg_hash),
     }
+    if "seeds" in layer_ids:
+        body["tile_activity"] = _tile_activity(snap, tiles, cfg)    # per-tile Seeds where a surface can be attributed
+    if with_sky:
+        body["sky"] = sky(snap, cfg)
+    return body
 
 
 def district_detail(snap: EvidenceSnapshot, district_id: str, layers: list[str] | None = None) -> dict | None:

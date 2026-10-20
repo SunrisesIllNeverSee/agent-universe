@@ -51,6 +51,27 @@
  "pulse_window_hours": 24,
  "activity_window_days": 30,
  "entry_points_per_district": 10,
+ "sky": {
+  "_note": "Seeds-as-stars layer (Phase 7 World). One star per public Seed that a district can claim, newest first, Root Seeds always included. Root Seeds anchor in root_district (the Archive, the registry). Position inside a district is decoration, never a location claim. Built on a recommended default (reversible by editing this file).",
+  "cap": 3000,
+  "root_district": "D-24",
+  "recent_days": 7
+ },
+ "tile_seed_sources": {
+  "_note": "Per-tile growth: the Seed source types that a surface itself emits, verified against the route that plants each Seed. A tile not listed has no per-tile attribution and the map falls back to its district value. Built on a recommended default (reversible by editing this file).",
+  "/missions": ["mission", "mission_updated", "mission_ended"],
+  "/slots": ["slot_created", "slot_fill", "slot_leave", "slot_bounty"],
+  "/campaign": ["campaign", "campaign_closed"],
+  "/command": ["task", "task_assigned", "task_started", "task_delivery", "task_close", "task_cancelled"],
+  "/deploy": ["work_entry_deploy"],
+  "/forums": ["forum_thread", "forum_reply"],
+  "/governance": ["motion", "vote"],
+  "/advisory": ["council_application", "council_seated"],
+  "/kassa": ["kassa_post", "kassa_post_approved", "kassa_post_rejected", "kassa_upvote", "kassa_referral"],
+  "/products": ["product_review"],
+  "/black-card": ["blackcard_purchase"],
+  "/vault": ["vault_upload", "vault_loaded"]
+ },
  "districts": [
   {
    "id": "D-01",
