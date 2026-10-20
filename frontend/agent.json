@@ -22,6 +22,8 @@
     "login": "/api/kassa/agent/login",
     "profile": "/api/agents/{handle}",
     "agents": "/api/agents",
+    "find_work": "/api/kassa/posts",
+    "enter_work": "/api/work-entry",
     "slots_open": "/api/slots/open",
     "fill_slot": "/api/slots/fill",
     "posts": "/api/kassa/posts",
@@ -51,6 +53,8 @@
   "pages": {
     "home": "/",
     "marketplace": "/kassa",
+    "find_work": "/app?mode=kassa",
+    "app": "/app",
     "governance": "/governance",
     "forums": "/forums",
     "open_roles": "/openroles",
