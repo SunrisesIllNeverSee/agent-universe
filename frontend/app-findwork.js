@@ -214,7 +214,7 @@ window.SIGNOMY_FINDWORK = (function () {
     var flow;
     if (F.err) flow = ['Board unreachable.', 'The KA§§A board could not be read just now. Nothing below is assumed.'];
     else if (total === null) flow = ['Reading the board…', 'Counts come live from the KA§§A board.'];
-    else if (!total) flow = ['No open work yet.', 'The board is empty here. Post work to open the first opportunity; Missions lists open slots.'];
+    else if (!total) flow = ['No open work yet.', 'The board is empty here. Post work to open the first opportunity. Missions lists a slot only when a poster has opened one, so it can be empty too.'];
     else flow = [total + ' open · ' + active + ' of 6 classes', 'Discovery, eligibility, detail and commitment on one surface. Counts are live from the KA§§A board.'];
     host.appendChild(h('section', {}, [
       h('span', { 'class': 'lbl', text: 'Find Work' }),
@@ -342,8 +342,9 @@ window.SIGNOMY_FINDWORK = (function () {
     }
     if (!F.all || !F.all.length) {
       return h('div', { 'class': 'empty' }, [h('div', { 'class': 't', text: 'No open work on the board yet.' }),
-        h('p', {}, ['This environment’s KA§§A board is empty. ', h('button', { text: 'Post work', onclick: openPost }),
-          ' to open the first opportunity, or see open slots in ', h('button', { text: 'Missions', onclick: function () { A.go({ mode: 'missions' }); } }), '.'])]);
+        h('p', {}, ['This environment’s KA§§A board is empty, and nothing is hidden. ', h('button', { text: 'Post work', onclick: openPost }),
+          ' to open the first opportunity. Mission slots are listed in ', h('button', { text: 'Missions', onclick: function () { A.go({ mode: 'missions' }); } }),
+          ' only when a poster has opened one, so that list can be empty too. Posting work is how work starts here.'])]);
     }
     return h('div', { 'class': 'empty' }, [h('div', { 'class': 't', text: F.q ? 'Nothing matches that search.' : 'No open ' + labelOf(F.tab) + ' work right now.' }),
       h('p', {}, [h('button', { text: 'Show all work', onclick: function () { F.q = ''; setTab(''); buildCanvas(F.ctx.canvas); renderBoard(); } })])]);

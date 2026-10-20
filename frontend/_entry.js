@@ -9,6 +9,7 @@
 //   CIVITAE_ENTRY.mountMission(host)              Mission Control: Agreement node, Acceptance record, PROGRESS
 //   CIVITAE_ENTRY.mountMine(host)                 Mission Control: my entries as nodes
 //   CIVITAE_ENTRY.mountActivate(host, {agreement}) Home activation queue: second confirmation (click 2)
+//   CIVITAE_ENTRY.mountDecide(host, {agreement, action}) Home decision queue: owner accept / reject / retire / keep live
 //   CIVITAE_ENTRY.mountDeploy(host, {mode})       ARM DEPLOY preflight (mode "arm") / second confirmation (mode "command")
 window.CIVITAE_ENTRY = (function () {
   'use strict';
@@ -642,6 +643,83 @@ window.CIVITAE_ENTRY = (function () {
         root.appendChild(h('div', { 'class': 'cve-ok' }, [statePill(ag.state), ' ', h('b', { text: ag.state === 'active' ? 'You are in: entry active' : 'State: ' + ag.state }),
           h('div', { text: res.json.next || '' })]));
         root.appendChild(h('div', { 'class': 'cve-rcpt', 'data-testid': 'activate-receipt' }, [h('div', { 'class': 'cve-sub', text: 'Durable receipt' }),
+          kv([['Agreement', ag.agreement_id], ['State', ag.state], ['Receipt', r.receipt_id], ['Transition', (r.from || '') + ' → ' + (r.to || '')],
+              ['Committed', fmt(r.at)], ['Seed', r.seed_doi]])]));
+        if (o.onDone) o.onDone(res.json, res);
+      });
+    }
+    confirmView();
+  };
+
+  // ═════════════════════════════════════════════════════════════════════════
+  // 3c. Home decision queue: the opportunity owner's decision on one entry (poster side, native).
+  //     The same owner-bound routes the post page uses, with a confirmation that shows the
+  //     consequence first. Nothing commits until the button is pressed; the server re-checks
+  //     authority, governance gate and state, and answers with a receipt + Seed.
+  //       accept  POST /api/work-entry/{id}/accept     reject  POST .../reject (named reason required)
+  //       retire  POST .../retire (reason optional)    keep    POST .../activity (revives a dormant entry)
+  // ═════════════════════════════════════════════════════════════════════════
+  var DECIDE = {
+    accept: { label: 'Accept entry', verb: 'ACCEPT', route: 'accept', primary: true,
+      effect: function (a) {
+        return 'Accepting moves this entry to accepted. The entrant then makes the second confirmation (click 2); until then nothing is active.' +
+          ((a.objects && a.objects.post_id && !(a.objects.mission_id)) ? ' Accepting a post entry also creates its mission and slot, which stay published until the entrant activates.' : '') +
+          (a.entry_mode === 'constitutional' ? ' This is a constitutional entry: the server checks its governance gate and may refuse until the gate is satisfied.' : '');
+      } },
+    reject: { label: 'Reject entry', verb: 'REJECT', route: 'reject', danger: true, needReason: true,
+      effect: function () { return 'Rejecting ends this entry for good. The entrant is told your named reason. It cannot be reopened; they would need to file a new entry.'; } },
+    retire: { label: 'Retire entry', verb: 'RETIRE', route: 'retire', danger: true,
+      effect: function () { return 'Retiring closes this entry without accepting it. A reason is optional. It cannot be reopened.'; } },
+    keep: { label: 'Keep live', verb: 'KEEP LIVE', route: 'activity',
+      effect: function () { return 'Keeping it live records activity on the entry and returns a dormant entry to pending, so its timers start again. Nothing is accepted or rejected.'; } }
+  };
+  E.DECIDE_ACTIONS = Object.keys(DECIDE);
+  E.mountDecide = function (host, o) {
+    css();
+    host = $(host);
+    if (!host || !o || !o.agreement || !DECIDE[o.action]) return;
+    var a = o.agreement, d = DECIDE[o.action], key = uuid(), busy = false;
+    var root = h('div', { 'class': 'cve-panel', 'data-testid': 'decide-panel', 'data-action': o.action, style: 'margin:0;max-width:none' });
+    host.appendChild(root);
+    var entrant = ((a.principals || []).filter(function (p) { return p.role === 'entrant'; })[0] || {}).id;
+    var reasonIn = null, err = '';
+    function confirmView() {
+      clear(root);
+      root.appendChild(h('div', { 'class': 'cve-sub', text: 'Owner decision · confirm' }));
+      root.appendChild(h('h4', { text: d.label + ': ' + (a.opportunity_ref || a.agreement_id) }));
+      root.appendChild(kv([['Agreement', a.agreement_id], ['Entrant', entrant || '—'], ['State now', a.state],
+        ['Entry mode', MODE_LABEL[a.entry_mode] || a.entry_mode], ['Pitch', (a.terms && a.terms.pitch) || '—']]));
+      root.appendChild(h('div', { 'class': 'cve-warn', 'data-testid': 'decide-effect', text: d.effect(a) + ' The server records a receipt and a Seed.' }));
+      if (d.route === 'reject' || d.route === 'retire') {
+        var prev = reasonIn ? reasonIn.value : '';
+        reasonIn = h('input', { 'class': 'cve-in', 'data-testid': 'decide-reason', maxlength: '2000', style: 'margin-top:8px',
+          placeholder: d.needReason ? 'Reason (required, the entrant sees it)' : 'Reason (optional)' });
+        reasonIn.value = prev;
+        root.appendChild(reasonIn);
+      }
+      if (err) root.appendChild(h('div', { 'class': 'cve-err', 'data-testid': 'decide-error', text: err }));
+      root.appendChild(h('div', { 'class': 'cve-nav' }, [
+        o.onCancel ? h('button', { 'class': 'cve-btn', type: 'button', text: 'Not now', onclick: function () { o.onCancel(); } }) : null,
+        h('button', { 'class': 'cve-btn ' + (d.danger ? 'danger' : 'primary'), type: 'button', 'data-testid': 'decide-confirm', disabled: busy,
+          text: busy ? 'Working…' : 'CONFIRM · ' + d.verb, onclick: go })
+      ]));
+    }
+    function go() {
+      if (busy) return;
+      var reason = reasonIn ? reasonIn.value.trim() : '';
+      if (d.needReason && !reason) { err = 'A rejection carries a named reason.'; confirmView(); return; }
+      err = ''; busy = true; confirmView();
+      var body = { idempotency_key: key };
+      if (reason) body.reason = reason;
+      req('POST', '/api/work-entry/' + encodeURIComponent(a.agreement_id) + '/' + d.route, body).then(function (res) {
+        busy = false;
+        if (!res.ok) { err = errText(res); confirmView(); if (o.onDone) o.onDone(null, res); return; }
+        clear(root);
+        root.appendChild(h('div', { 'class': 'cve-sub', text: 'Owner decision · outcome' }));
+        var ag = res.json.agreement || {}, r = res.json.receipt || null;
+        root.appendChild(h('div', { 'class': 'cve-ok' }, [statePill(ag.state), ' ', h('b', { text: d.label + ': done. State is now ' + ag.state }),
+          h('div', { text: res.json.next || '' })]));
+        if (r) root.appendChild(h('div', { 'class': 'cve-rcpt', 'data-testid': 'decide-receipt' }, [h('div', { 'class': 'cve-sub', text: 'Durable receipt' }),
           kv([['Agreement', ag.agreement_id], ['State', ag.state], ['Receipt', r.receipt_id], ['Transition', (r.from || '') + ' → ' + (r.to || '')],
               ['Committed', fmt(r.at)], ['Seed', r.seed_doi]])]));
         if (o.onDone) o.onDone(res.json, res);

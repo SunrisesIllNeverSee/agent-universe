@@ -684,7 +684,8 @@
       <div class="section-label" id="tier-section-label" style="margin-top:20px;display:none;">ECONOMIC STANDING</div>
       <div id="tier-ladder" class="tier-ladder" style="display:none;"></div>
 
-      <button class="proceed-btn" onclick="proceed()">▶ ENTER THE UNIVERSE</button>
+      <button class="proceed-btn" onclick="proceed()">▶ FIND WORK</button>
+      <div class="capability-note" style="margin-top:10px">Next: open Find Work, pick an open post, and enter it. Entering is an Agreement: the poster accepts, then you activate, and each step leaves a receipt. If the board is empty, <a href="/kassa" style="color:inherit">post the work you need</a> and come back.</div>
     </div>
 
     <div class="footer" id="result-footer">OPERATING UNDER MPN CONSTITUTIONAL FRAMEWORK</div>
@@ -931,7 +932,7 @@ async function loadTierLadder(data) {
 
 // ── PROCEED TO UNIVERSE ───────────────────────────────────────
 function proceed() {
-  const redirect = localStorage.getItem('au_return_to') || '/';
+  const redirect = localStorage.getItem('au_return_to') || '/app?mode=kassa';
   localStorage.removeItem('au_return_to');
   window.location.href = redirect;
 }
@@ -975,7 +976,7 @@ function proceed() {
     'letter-spacing:0.1em;cursor:pointer;';
   continueBtn.textContent = '▶ CONTINUE AS THIS IDENTITY';
   continueBtn.onclick = function() {
-    const redirect = localStorage.getItem('au_return_to') || '/';
+    const redirect = localStorage.getItem('au_return_to') || '/app?mode=kassa';
     localStorage.removeItem('au_return_to');
     window.location.href = redirect;
   };
