@@ -52,3 +52,24 @@ def test_entry_free_form_fields_are_bounded(client):
                      json={"opportunity_ref": ref, "pitch": "p", "terms": {"note": "fine"},
                            "agreement_class": "WorkEntryAgreement"})
     assert ok.status_code in (200, 201), ok.text
+
+
+def test_two_ends_in_flight_pay_once(app, client):
+    """Six operator ends fired together all saw 'no payouts yet' and paid six times; one end at a time per mission."""
+    import asyncio
+
+    import httpx
+
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+            return await asyncio.gather(*[c.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+                                          for _ in range(6)])
+    codes = sorted(r.status_code for r in asyncio.run(go()))
+    assert codes == [200, 409, 409, 409, 409, 409], codes
+    assert round(state.economy.treasury.balance(entrant["id"]) - before, 2) == 100.0
