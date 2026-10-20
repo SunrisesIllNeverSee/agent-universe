@@ -61,22 +61,39 @@ _EVIDENCE_CLASSES = {
 
 # ── payloads ─────────────────────────────────────────────────────────────
 
+# The free-form parts of an entry are open on purpose (Entity / Node hooks), but not unbounded: before this cap any
+# registered agent could store megabytes per entry, and the poster's own entry list (Home, post page) carries them.
+MAX_FREEFORM_JSON_CHARS = 16_000
+
+
+def _bounded(v: Any, field: str) -> Any:
+    import json as _json
+    if v is not None and len(_json.dumps(v, default=str)) > MAX_FREEFORM_JSON_CHARS:
+        raise ValueError(f"{field} is too large (limit {MAX_FREEFORM_JSON_CHARS} characters as JSON)")
+    return v
+
+
 class FileEntryPayload(BaseModel):
-    opportunity_ref: str
+    opportunity_ref: str = Field(max_length=200)
     pitch: str = Field(default="", max_length=4000)
     terms: dict[str, Any] = Field(default_factory=dict)
     delivery_evidence_class: str | int | None = None
     acceptance_payload: dict[str, Any] | str | None = None
-    stake_ref: str | None = None          # a reference only; stake never auto-converts to entry
-    entry_mode: str | None = None         # may only escalate the opportunity's own mode
-    idempotency_key: str | None = None
-    supersedes: str | None = None
+    stake_ref: str | None = Field(default=None, max_length=200)   # a reference only; stake never auto-converts to entry
+    entry_mode: str | None = Field(default=None, max_length=40)   # may only escalate the opportunity's own mode
+    idempotency_key: str | None = Field(default=None, max_length=200)
+    supersedes: str | None = Field(default=None, max_length=200)
     # Entity / Node hooks (slice 10): nullable, open, never validated against stores that do not exist yet
     objects: dict[str, Any] = Field(default_factory=dict)   # extra object refs (node_id, entity_id, ...)
-    participation_ref: str | None = None
-    agreement_class: str | None = None
+    participation_ref: str | None = Field(default=None, max_length=200)
+    agreement_class: str | None = Field(default=None, max_length=64)
     class_version: int | None = None
     principal_types: dict[str, str] | None = None
+
+    @field_validator("terms", "objects", "acceptance_payload", "principal_types")
+    @classmethod
+    def _freeform_is_bounded(cls, v, info):
+        return _bounded(v, info.field_name)
 
 
 class ForceAssignPayload(BaseModel):
