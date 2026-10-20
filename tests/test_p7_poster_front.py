@@ -160,6 +160,7 @@ def _dormant(aid: str):
     state.workentry._transition(aid, "go_dormant", actor="system", reason="test: quiet")
     return {"ok": True}
 app.include_router(r)
+app.router.routes.insert(0, app.router.routes.pop())   # ahead of any catch-all page route
 uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[3]), log_level="warning")
 """
 
