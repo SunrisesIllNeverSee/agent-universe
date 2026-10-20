@@ -119,6 +119,7 @@ def test_app_never_nests_itself():
     assert "P.SIGNOMY_APP.openFromQuery(location.search)" in APP_HTML and "window.stop()" in APP_HTML
     assert APP_HTML.index("window.stop()") < APP_HTML.index("/assets/app.js")
     assert "A.openFromQuery = function (search)" in APP_JS
+    assert "frame.contentWindow.location.replace(S.route)" in APP_JS       # the nested copy in the frame is replaced
     # an old bookmark /app?route=/portal opens the page's non-redirecting source
     assert "var RETIRED = { '/portal': '/portal-directory', '/tools': '/portal-directory', '/earnings-journey': '/earnings-matrix#journey' };" in APP_JS
     assert APP_JS.index("RETIRED[p]") > APP_JS.index("p === '/app' || p === '/shell'")   # still fail closed first

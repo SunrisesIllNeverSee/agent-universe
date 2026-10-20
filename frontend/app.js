@@ -594,6 +594,11 @@ window.SIGNOMY_APP = (function () {
   A.openFromQuery = function (search) {
     try { history.pushState(null, '', '/app' + String(search || '')); } catch (e) { return; }
     go(fromLocation(), { replace: true });
+    // the frame still holds the nested app (go() leaves a frame alone when its src attribute already matches):
+    // replace it with the page the route names
+    if (S.route) {
+      try { frame.contentWindow.location.replace(S.route); } catch (e) { frame.setAttribute('src', S.route); }
+    }
   };
 
   window.addEventListener('popstate', function () { go(fromLocation(), { pop: true }); });
