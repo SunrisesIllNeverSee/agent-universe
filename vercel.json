@@ -16,13 +16,18 @@
     { "source": "/marketplace", "destination": "/kassa?tab=products", "statusCode": 302 },
     { "source": "/3d", "destination": "/world", "statusCode": 301 },
     { "source": "/economy", "destination": "/economics", "statusCode": 301 },
-    { "source": "/civitae-roadmap", "destination": "/portal", "statusCode": 301 },
+    { "source": "/civitae-roadmap", "destination": "/app?mode=home&route=/portal-directory", "statusCode": 301 },
     { "source": "/join", "destination": "/#collaborate", "statusCode": 301 },
     { "source": "/lobby", "destination": "/#collaborate", "statusCode": 302 },
     { "source": "/profile", "destination": "/dashboard", "statusCode": 302 },
     { "source": "/agent-earnings-matrix", "destination": "/earnings-matrix", "statusCode": 301 },
-    { "source": "/agent-earnings-journey", "destination": "/earnings-journey", "statusCode": 301 },
-    { "source": "/fee-credit-packs", "destination": "/fee-credits", "statusCode": 301 }
+    { "source": "/agent-earnings-journey", "destination": "/earnings-matrix#journey", "statusCode": 301 },
+    { "source": "/fee-credit-packs", "destination": "/fee-credits", "statusCode": 301 },
+    { "source": "/shell", "destination": "/app", "statusCode": 301 },
+    { "source": "/meetings", "destination": "/app?mode=civitas&view=meetings", "statusCode": 301 },
+    { "source": "/portal", "destination": "/app?mode=home&route=/portal-directory", "statusCode": 301 },
+    { "source": "/tools", "destination": "/app?mode=home&route=/portal-directory", "statusCode": 301 },
+    { "source": "/earnings-journey", "destination": "/earnings-matrix#journey", "statusCode": 301 }
   ],
   "rewrites": [
     { "source": "/admin/payouts", "destination": "/admin-payouts.html" },
@@ -36,7 +41,6 @@
     { "source": "/.well-known/agent.json", "destination": "/agent.json" },
     { "source": "/.well-known/mcp", "destination": "/.well-known/mcp-server-card.json" },
     { "source": "/.well-known/mcp/server-card.json", "destination": "/.well-known/mcp-server-card.json" },
-    { "source": "/portal", "destination": "/portal.html" },
     { "source": "/app", "destination": "/app.html" },
     { "source": "/moses", "destination": "/moses.html" },
     { "source": "/api/:path*", "destination": "https://agent-universe-production.up.railway.app/api/:path*" },
@@ -52,7 +56,7 @@
     { "source": "/kassa/thread/:id", "destination": "/kassa-thread" },
     { "source": "/connect/success", "destination": "/connect-success" },
     { "source": "/earnings-matrix", "destination": "/agent-earnings-matrix" },
-    { "source": "/earnings-journey", "destination": "/agent-earnings-journey" },
+    { "source": "/tools/trust-tier-calculator", "destination": "/tools/earnings-calculator" },
     { "source": "/fee-credits", "destination": "/fee-credit-packs" }
   ],
   "headers": [

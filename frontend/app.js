@@ -176,11 +176,16 @@ window.SIGNOMY_APP = (function () {
   // detail prefixes) may load in the canvas. Never the API, never a shell inside a shell.
   var VALID = /^\/[A-Za-z0-9_\/.\-]*(\?[^\s#]*)?(#[A-Za-z0-9_\-]*)?$/;
   var DETAIL = ['/kassa/post/', '/kassa/thread/', '/mission/', '/agent/', '/profile/'];
+  // Slice 9: URLs that now redirect to /app or into a merged page. A hosted frame must never load
+  // one (a redirect to /app would nest the app inside itself), so an old bookmark such as
+  // /app?route=/portal opens the page's non-redirecting source instead.
+  var RETIRED = { '/portal': '/portal-directory', '/tools': '/portal-directory', '/earnings-journey': '/earnings-matrix#journey' };
   function allowedRoute(r) {
     if (!r || !VALID.test(r) || r.indexOf('//') === 0) return null;
     var p = pathOf(r);
     if (p.indexOf('/api/') === 0 || p === '/app' || p === '/shell') return null;
     if (p.split('/').some(function (s) { return s === '.' || s === '..'; })) return null;
+    if (RETIRED[p]) { r = RETIRED[p]; p = pathOf(r); }
     if (modeForRoute(p) || pageFor(p)) return r;
     if (DETAIL.some(function (d) { return p.indexOf(d) === 0 && p.length > d.length; })) return r;
     return null;
@@ -527,7 +532,6 @@ window.SIGNOMY_APP = (function () {
       h('div', { 'class': 'navlist' }, [
         h('button', { 'class': 'navitem', onclick: function () { document.body.classList.toggle('no-insp'); } }, [h('span', { text: 'Toggle inspector' }), h('span', { 'class': 'n', text: '⇆' })]),
         h('a', { 'class': 'navitem', href: '/', target: '_top' }, [h('span', { text: 'Classic site' }), h('span', { 'class': 'n', text: '↗' })]),
-        h('a', { 'class': 'navitem', href: '/shell', target: '_top' }, [h('span', { text: 'P3 shell (legacy)' }), h('span', { 'class': 'n', text: '↗' })]),
         h('a', { 'class': 'navitem', href: '/sitemap', target: '_top' }, [h('span', { text: 'Site map' }), h('span', { 'class': 'n', text: '↗' })])
       ])
     ]));
@@ -585,6 +589,12 @@ window.SIGNOMY_APP = (function () {
   }
   A.go = go;
   A.openHosted = function (route) { var m = modeForRoute(route); go({ mode: m ? m.id : 'kassa', route: route }); };
+  // A hosted page linked to a URL that now redirects to /app (e.g. /meetings): the app loaded inside
+  // its own frame hands the destination to this shell instead of nesting (see the head script of app.html).
+  A.openFromQuery = function (search) {
+    try { history.pushState(null, '', '/app' + String(search || '')); } catch (e) { return; }
+    go(fromLocation(), { replace: true });
+  };
 
   window.addEventListener('popstate', function () { go(fromLocation(), { pop: true }); });
   $('side-toggle').addEventListener('click', function () {

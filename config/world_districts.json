@@ -427,7 +427,7 @@
    },
    "label": "Portal Directory",
    "district": "D-07",
-   "surface": "/portal",
+   "surface": "/portal-directory",
    "kind": "page",
    "default_status": "live"
   },
@@ -475,7 +475,7 @@
    },
    "label": "Earnings Journey",
    "district": "D-17",
-   "surface": "/earnings-journey",
+   "surface": "/earnings-matrix#journey",
    "kind": "page",
    "default_status": "live"
   },

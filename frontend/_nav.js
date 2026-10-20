@@ -374,7 +374,7 @@
     var drop = document.createElement('div');
     drop.className = 'cn-mark-drop';
     var dropLinks = [
-      { label: 'Portal',    href: '/portal' },
+      { label: 'Portal',    href: '/app?mode=home&route=/portal-directory' },
       { label: 'Site map',  href: '/sitemap' },
       { label: 'Advisory',  href: '/advisory' },
       { label: 'Contact',   href: '/contact' },

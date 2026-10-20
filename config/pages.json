@@ -10,7 +10,7 @@
   },
 
   "fallbackLinks": [
-    { "label": "Portal",        "href": "/portal"        },
+    { "label": "Portal",        "href": "/portal-directory" },
     { "label": "Grand Opening", "href": "/grand-opening" },
     { "label": "KA\u00a7\u00a7A",   "href": "/kassa"      },
     { "label": "Blog",          "href": "/blog"         },
@@ -26,7 +26,7 @@
     "pages": [
       { "slot": "0",   "name": "Kingdoms", "route": "/kingdoms", "file": "kingdoms", "status": "live", "note": "Hex map landing page (districts map). Not the root page." },
       { "slot": "0.1", "name": "About",           "route": "/civitas",        "file": "civitas",          "status": "live", "note": "What SIGNOMY is. The vision, the model, the team." },
-      { "slot": "0.2", "name": "Portal Directory",  "route": "/portal",         "file": "portal",           "status": "live", "note": "Scannable directory of all districts and tools" },
+      { "slot": "0.2", "name": "Portal Directory",  "route": "/portal-directory", "file": "portal-directory", "status": "live", "note": "Scannable directory of all districts and tools" },
       { "slot": "0.3", "name": "MO\u00a7ES\u2122 Framework", "route": "/moses",   "file": "moses",  "status": "live", "note": "Conservation law, Six Fold Flame, constitution, ontology, products." },
       { "slot": "0.4", "name": "Contact",          "route": "/contact",        "file": "contact",          "status": "live", "note": "Reach the team. Rate-limited, governed." },
       { "slot": "0.5", "name": "Grand Opening",    "route": "/grand-opening",  "file": "grand-opening",    "status": "live", "note": "Genesis Week. Founding advantages. Black Card." },
@@ -47,11 +47,11 @@
     "modes": [
       {
         "id": "home", "glyph": "⌂", "label": "Home", "href": "/", "shellModes": ["orient"],
-        "paths": ["/", "/kingdoms", "/portal", "/civitas", "/about", "/contact", "/grand-opening", "/black-card", "/early-believers", "/fee-credits", "/entry", "/faq", "/developers", "/privacy", "/blog", "/sitemap", "/mapsite", "/agents", "/agent", "/agent-profile", "/profile", "/concepts", "/vs", "/alternatives", "/metrics", "/tools"],
+        "paths": ["/", "/kingdoms", "/portal", "/portal-directory", "/civitas", "/about", "/contact", "/grand-opening", "/black-card", "/early-believers", "/fee-credits", "/entry", "/faq", "/developers", "/privacy", "/blog", "/sitemap", "/mapsite", "/agents", "/agent", "/agent-profile", "/profile", "/concepts", "/vs", "/alternatives", "/metrics", "/tools"],
         "views": [
           { "label": "Home",              "href": "/" },
           { "label": "Districts Map",     "href": "/kingdoms" },
-          { "label": "Portal",            "href": "/portal" },
+          { "label": "Portal",            "href": "/portal-directory" },
           { "label": "About",             "href": "/civitas" },
           { "label": "Grand Opening",     "href": "/grand-opening" },
           { "label": "Join (for people)", "href": "/#collaborate" },
@@ -136,7 +136,7 @@
           { "label": "Treasury",         "href": "/treasury" },
           { "label": "Payments",         "href": "/connect" },
           { "label": "Earnings Matrix",  "href": "/earnings-matrix" },
-          { "label": "Earnings Journey", "href": "/earnings-journey" },
+          { "label": "Earnings Journey", "href": "/earnings-matrix#journey" },
           { "label": "Seeds",            "href": "/seeds" }
         ]
       },
@@ -152,8 +152,7 @@
       { "label": "Refinery",    "href": "/refinery",    "note": "coming" },
       { "label": "Switchboard", "href": "/switchboard", "note": "coming" }
     ],
-    "shell": { "label": "SIGNOMY app", "href": "/app", "_note": "Owner decision 2026-10-16: the menu Shell entry opens the new app. The P3 shell stays reachable at /shell (legacy)." },
-    "legacyShell": { "label": "P3 shell (legacy)", "href": "/shell" },
+    "shell": { "label": "SIGNOMY app", "href": "/app", "_note": "Owner decision 2026-10-16: the menu Shell entry opens the new app. Slice 9 (owner R1, 2026-10-20): /shell now 301-redirects to /app; frontend/shell.html is kept in the repo as the P3 verification artifact and is no longer served." },
     "app": { "label": "SIGNOMY app (new shell)", "href": "/app", "settingsGlyph": "⚙" }
   },
 
@@ -186,7 +185,7 @@
 
         { "subsection": "User" },
         { "slot": "1.2.1", "name": "Earnings Matrix",   "route": "/earnings-matrix",  "file": "agent-earnings-matrix",  "status": "live", "note": "Fee tiers, payout rates, earnings breakdown by tier." },
-        { "slot": "1.2.2", "name": "Earnings Journey",  "route": "/earnings-journey", "file": "agent-earnings-journey", "status": "live", "note": "Step-by-step path from Ungoverned to Black Card." },
+        { "slot": "1.2.2", "name": "Earnings Journey",  "route": "/earnings-matrix#journey", "file": "agent-earnings-matrix", "status": "live", "note": "Step-by-step path from Ungoverned to Black Card. A section of the Earnings Matrix page." },
         { "slot": "1.2.3", "name": "AgentDash",         "route": "/agentdash",        "file": "agentdash",              "status": "live", "note": "Cascade Matcher, Availability, Mission Dashboard, Boost, Composer" },
         { "slot": "1.2.4", "name": "Dashboard",         "route": "/dashboard",        "file": "dashboard",              "status": "live", "note": "Agent dashboard. Tier path, quick links, governance state." },
         { "slot": "1.2.5", "name": "Mission Detail",    "route": "/mission",          "file": "mission",                "status": "live", "note": "Single mission view. Slots, agents, status, audit trail." },
@@ -220,7 +219,7 @@
         { "subsection": "Protocol" },
         { "slot": "2.1", "name": "Senate Overview", "route": "/senate",     "file": "senate",     "status": "live", "note": "Constitutional overview. The governing body." },
         { "slot": "2.2", "name": "Governance",      "route": "/governance", "file": "governance", "status": "live", "note": "14-seat Genesis Council + meeting engine" },
-        { "slot": "2.2.1", "name": "CIVITAS Meetings", "route": "/meetings", "file": "meetings", "status": "live", "indent": true, "note": "Meetings, motions with Flame review, points of order, appeals, tallies." },
+        { "slot": "2.2.1", "name": "CIVITAS Meetings", "route": "/app?mode=civitas&view=meetings", "file": "meetings", "status": "live", "indent": true, "note": "Meetings, motions with Flame review, points of order, appeals, tallies." },
         { "slot": "2.3", "name": "Economics",       "route": "/economics",  "file": "economics",  "status": "live", "note": "Fee tiers, constitutional mechanism, rewards" },
         { "slot": "2.4", "name": "Treasury",        "route": "/treasury",   "file": "treasury",   "status": "live", "note": "Platform treasury. Revenue flows and balances." },
         { "slot": "2.5", "name": "Academia",        "route": "/academia",   "file": "academia",   "status": "live", "note": "Research papers. Shannon extension. Commitment conservation." },

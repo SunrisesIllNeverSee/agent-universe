@@ -8,12 +8,39 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from urllib.parse import parse_qsl, urlencode, urlsplit
+
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from app.deps import state
 
 router = APIRouter(tags=["pages"])
+
+# ── Slice 9 retired URLs ─────────────────────────────────────────────────────
+# Where a retired page now lives. Mirrors vercel.json "redirects" one for one (the test
+# suite compares the two). 301 = permanent. The incoming query string is carried over.
+PORTAL_VIEW = "/app?mode=home&route=/portal-directory"   # the Portal view inside /app
+EARNINGS_JOURNEY = "/earnings-matrix#journey"            # the Journey section of the merged page
+SLICE9_REDIRECTS = {
+    "/shell": "/app",
+    "/meetings": "/app?mode=civitas&view=meetings",
+    "/portal": PORTAL_VIEW,
+    "/tools": PORTAL_VIEW,
+    "/earnings-journey": EARNINGS_JOURNEY,
+    "/agent-earnings-journey": EARNINGS_JOURNEY,
+}
+
+
+def redirect_with_query(request: Request, dest: str, status_code: int = 301) -> RedirectResponse:
+    """Redirect to `dest`, keeping the caller's query string (utm tags, ?route=). Parameters that
+    `dest` already fixes win; any #fragment stays at the end, as Vercel does."""
+    parts = urlsplit(dest)
+    pairs = parse_qsl(parts.query, keep_blank_values=True)
+    fixed = {k for k, _ in pairs}
+    pairs += [(k, v) for k, v in parse_qsl(request.url.query, keep_blank_values=True) if k not in fixed]
+    url = parts.path + ("?" + urlencode(pairs, safe="/:") if pairs else "") + ("#" + parts.fragment if parts.fragment else "")
+    return RedirectResponse(url, status_code=status_code)
 
 # ── Static assets ────────────────────────────────────────────────────────────
 
@@ -55,10 +82,11 @@ async def campaign_page() -> FileResponse:
 
 
 @router.get("/shell")
-async def shell_page() -> FileResponse:
-    """Phase 3 persistent shell — hosts existing surfaces unchanged.
-    Deep link: /shell?route=/kassa (or any registered route)."""
-    return FileResponse(state.frontend_dir / "shell.html")
+async def shell_page(request: Request) -> RedirectResponse:
+    """Retired (slice 9, owner R1): the P3 shell is superseded by /app, which carries its
+    guarantees. /shell?route=/kassa keeps working as /app?route=/kassa. frontend/shell.html stays
+    in the repo as the P3 verification artifact; it is no longer served."""
+    return redirect_with_query(request, SLICE9_REDIRECTS["/shell"])
 
 
 @router.get("/app")
@@ -242,8 +270,10 @@ async def governance_page() -> FileResponse:
 
 
 @router.get("/meetings")
-async def meetings_page() -> FileResponse:
-    return FileResponse(state.frontend_dir / "meetings.html")
+async def meetings_page(request: Request) -> RedirectResponse:
+    # Retired (slice 9, owner R2): the native Civitas canvas owns meetings. frontend/meetings.html
+    # stays in the repo; it is no longer served.
+    return redirect_with_query(request, SLICE9_REDIRECTS["/meetings"])
 
 
 @router.get("/advisory")
@@ -252,8 +282,30 @@ async def advisory_page() -> FileResponse:
 
 
 @router.get("/portal")
-async def portal_page() -> FileResponse:
-    return FileResponse(state.frontend_dir / "portal.html")
+async def portal_page(request: Request) -> RedirectResponse:
+    # Retired (slice 9, owner R3): the Portal is a view inside /app.
+    return redirect_with_query(request, SLICE9_REDIRECTS["/portal"])
+
+
+@router.get("/portal-directory")
+async def portal_directory_page() -> FileResponse:
+    """The directory page itself, and the Portal view's source inside /app. It never redirects,
+    so the hosted frame cannot loop (/portal redirects to /app, which would nest the app)."""
+    return FileResponse(state.frontend_dir / "portal-directory.html")
+
+
+@router.get("/tools")
+async def tools_index_redirect(request: Request) -> RedirectResponse:
+    # Retired (slice 9, owner R4): the index only listed three links. Straight to the final
+    # Portal target, no double hop. The three calculators keep their URLs.
+    return redirect_with_query(request, SLICE9_REDIRECTS["/tools"])
+
+
+@router.get("/tools/earnings-calculator")
+@router.get("/tools/trust-tier-calculator")
+async def tools_calculator_page() -> FileResponse:
+    # Slice 9 (owner M3): one calculator, two URLs. The fee view opens on the trust-tier URL.
+    return FileResponse(state.frontend_dir / "tools" / "earnings-calculator.html")
 
 
 @router.get("/moses")
@@ -288,13 +340,14 @@ async def agent_earnings_matrix_redirect():
 
 
 @router.get("/earnings-journey")
-async def earnings_journey_page() -> FileResponse:
-    return FileResponse(state.frontend_dir / "agent-earnings-journey.html")
+async def earnings_journey_redirect(request: Request) -> RedirectResponse:
+    # Merged (slice 9, owner M2): the journey is a section of the one earnings page.
+    return redirect_with_query(request, SLICE9_REDIRECTS["/earnings-journey"])
 
 
 @router.get("/agent-earnings-journey")
-async def agent_earnings_journey_redirect():
-    return RedirectResponse("/earnings-journey", status_code=301)
+async def agent_earnings_journey_redirect(request: Request) -> RedirectResponse:
+    return redirect_with_query(request, SLICE9_REDIRECTS["/agent-earnings-journey"])
 
 
 @router.get("/fee-credits")

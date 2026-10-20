@@ -4,6 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<script>
+/* Never nest the app in itself. A hosted page that links to a URL which now redirects to /app (/meetings, /portal,
+   /shell ...) lands here inside the frame: hand the destination to the parent shell and stop loading. */
+(function () {
+  try {
+    var P = window.parent;
+    if (window.self !== window.top && P.document.documentElement.hasAttribute('data-signomy-shell') && P.SIGNOMY_APP && P.SIGNOMY_APP.openFromQuery) {
+      window.stop();
+      P.SIGNOMY_APP.openFromQuery(location.search);
+    }
+  } catch (e) {}
+})();
+</script>
 <meta name="description" content="SIGNOMY app: persistent shell with native Home / Profile, KA§§A Find Work, Missions, Command, Comms, Civitas, Economy, Rank and World canvases.">
 <title>SIGNOMY — Home</title>
 <link rel="icon" href="/assets/signomy-icon.svg" type="image/svg+xml">

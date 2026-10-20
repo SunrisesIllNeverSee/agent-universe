@@ -10,7 +10,7 @@
   "fallbackLinks": [
     {
       "label": "Portal",
-      "href": "/portal"
+      "href": "/portal-directory"
     },
     {
       "label": "Grand Opening",
@@ -58,8 +58,8 @@
       {
         "slot": "0.2",
         "name": "Portal Directory",
-        "route": "/portal",
-        "file": "portal",
+        "route": "/portal-directory",
+        "file": "portal-directory",
         "status": "live",
         "note": "Scannable directory of all districts and tools"
       },
@@ -166,6 +166,7 @@
           "/",
           "/kingdoms",
           "/portal",
+          "/portal-directory",
           "/civitas",
           "/about",
           "/contact",
@@ -201,7 +202,7 @@
           },
           {
             "label": "Portal",
-            "href": "/portal"
+            "href": "/portal-directory"
           },
           {
             "label": "About",
@@ -509,7 +510,7 @@
           },
           {
             "label": "Earnings Journey",
-            "href": "/earnings-journey"
+            "href": "/earnings-matrix#journey"
           },
           {
             "label": "Seeds",
@@ -552,11 +553,7 @@
     "shell": {
       "label": "SIGNOMY app",
       "href": "/app",
-      "_note": "Owner decision 2026-10-16: the menu Shell entry opens the new app. The P3 shell stays reachable at /shell (legacy)."
-    },
-    "legacyShell": {
-      "label": "P3 shell (legacy)",
-      "href": "/shell"
+      "_note": "Owner decision 2026-10-16: the menu Shell entry opens the new app. Slice 9 (owner R1, 2026-10-20): /shell now 301-redirects to /app; frontend/shell.html is kept in the repo as the P3 verification artifact and is no longer served."
     },
     "app": {
       "label": "SIGNOMY app (new shell)",
@@ -697,10 +694,10 @@
         {
           "slot": "1.2.2",
           "name": "Earnings Journey",
-          "route": "/earnings-journey",
-          "file": "agent-earnings-journey",
+          "route": "/earnings-matrix#journey",
+          "file": "agent-earnings-matrix",
           "status": "live",
-          "note": "Step-by-step path from Ungoverned to Black Card."
+          "note": "Step-by-step path from Ungoverned to Black Card. A section of the Earnings Matrix page."
         },
         {
           "slot": "1.2.3",
@@ -859,7 +856,7 @@
         {
           "slot": "2.2.1",
           "name": "CIVITAS Meetings",
-          "route": "/meetings",
+          "route": "/app?mode=civitas&view=meetings",
           "file": "meetings",
           "status": "live",
           "indent": true,
