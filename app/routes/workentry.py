@@ -69,7 +69,9 @@ MAX_FREEFORM_JSON_CHARS = 16_000
 def _bounded(v: Any, field: str) -> Any:
     import json as _json
     if v is not None and len(_json.dumps(v, default=str)) > MAX_FREEFORM_JSON_CHARS:
-        raise ValueError(f"{field} is too large (limit {MAX_FREEFORM_JSON_CHARS} characters as JSON)")
+        from pydantic_core import PydanticCustomError
+        raise PydanticCustomError("freeform_too_large", "{field} is too large (limit {limit} characters as JSON)",
+                                  {"field": field, "limit": MAX_FREEFORM_JSON_CHARS})
     return v
 
 
