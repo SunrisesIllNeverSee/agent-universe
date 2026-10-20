@@ -336,7 +336,7 @@ def test_retire_and_not_now_leave_the_right_state(live, browser):
 def test_dormant_entry_is_still_the_posters_and_keep_live_revives_it(live, browser):
     owner, ent = agent(live), agent(live)
     aid = file_entry(live, ent, f"post:{make_post(live, owner)}")
-    assert httpx.post(live.url + f"/__test/dormant/{aid}", timeout=10).status_code == 200
+    assert httpx.post(live.url + f"/__test/dormant/{aid}", headers={"X-Admin-Key": live.admin}, timeout=10).status_code == 200
     assert state_of(live, owner, aid) == "dormant"
     ctx = signed_in(browser, owner)
     page = ctx.new_page()
