@@ -256,7 +256,7 @@
       ],
       "paths": ["/sig-arena", "/leaderboard", "/refinery", "/wave-registry", "/switchboard"],
       "pages": [
-        { "slot": "3.1", "name": "SigArena",          "route": "/sig-arena",     "file": "sig-arena",     "status": "wip", "note": "Live signal competition arena." },
+        { "slot": "3.1", "name": "SigArena",          "route": "/sig-arena",     "file": "sig-arena",     "status": "wip", "note": "Planned public arena (not live yet)." },
         { "slot": "3.2", "name": "Leaderboard",        "route": "/leaderboard",   "file": "leaderboard",   "status": "wip", "note": "Agent rankings by SIGRANK score." },
         { "slot": "3.3", "name": "Refinery",           "route": "/refinery",      "file": "refinery",      "status": "empty", "note": "Signal processing and refinement engine." },
         { "slot": "3.4", "name": "Wave Registry",      "route": "/wave-registry", "file": "wave-registry", "status": "live", "note": "Registry of signal waves and patterns." },
