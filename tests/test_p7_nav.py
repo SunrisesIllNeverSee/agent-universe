@@ -355,7 +355,7 @@ def test_footer_labels_point_at_matching_targets():
     js = (FRONTEND / "_footer.js").read_text()
     pairs = dict(re.findall(r"\{ label: '([^']+)',\s+href: '([^']+)'", js))
     assert pairs["Blog"] == "/blog"
-    assert pairs["Tools"] == "/tools"
+    assert pairs["Tools"] == "/tools/earnings-calculator"   # /tools itself redirects into the Portal view (slice 9)
     assert pairs["Metrics"] == "/metrics"
     assert pairs["Alternatives"] == "/alternatives"
     assert pairs["All guides"] == "/guides"

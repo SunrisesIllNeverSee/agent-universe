@@ -87,7 +87,7 @@
       links: [
         { label: 'Blog',                  href: '/blog' },
         { label: 'Alternatives',          href: '/alternatives' },
-        { label: 'Tools',                 href: '/tools' },
+        { label: 'Tools',                 href: '/tools/earnings-calculator' },
         { label: 'Metrics',               href: '/metrics' },
         { label: 'FAQ',                   href: '/faq' },
         { label: 'Developers',            href: '/developers' },

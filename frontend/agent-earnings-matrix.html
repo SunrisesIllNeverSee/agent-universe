@@ -919,6 +919,8 @@ function showTab(id){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.getAttribute('data-tab')===id));
   if(id==='journey'&&window.jRender)window.jRender();
   try{if(location.hash!=='#'+id)history.replaceState(null,'','#'+id);}catch(e){}
+  // inside the app shell, tell it which tab is open so its address and tab strip follow (replaceState fires no event)
+  try{if(window.parent!==window)window.parent.postMessage({signomy:'hosted-hash'},location.origin);}catch(e){}
 }
 // #journey (the retired /earnings-journey URL 301s here), #punch, #compound, #sim open their tab
 window.addEventListener('hashchange',function(){var h=location.hash.slice(1);if(h&&document.getElementById('tab-'+h))showTab(h);});

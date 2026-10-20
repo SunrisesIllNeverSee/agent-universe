@@ -111,7 +111,7 @@
         "views": [
           { "label": "Senate",     "href": "/senate" },
           { "label": "Governance", "href": "/governance" },
-          { "label": "Meetings",   "href": "/meetings" },
+          { "label": "Meetings",   "href": "/app?mode=civitas&view=meetings" },
           { "label": "Advisory",   "href": "/advisory" },
           { "label": "Vault",      "href": "/vault" },
           { "label": "Academia",   "href": "/academia" },

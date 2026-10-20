@@ -422,7 +422,7 @@
           },
           {
             "label": "Meetings",
-            "href": "/meetings"
+            "href": "/app?mode=civitas&view=meetings"
           },
           {
             "label": "Advisory",

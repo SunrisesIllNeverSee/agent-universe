@@ -192,6 +192,20 @@ window.SIGNOMY_APP = (function () {
   }
   A.allowedRoute = allowedRoute;
 
+  // A registry view can be an in-app deep link to a native view ("/app?mode=civitas&view=meetings": the classic
+  // /meetings URL redirects there). It is never loaded in the frame; go() opens the native canvas with those params.
+  var APPLINK = /^\/app\?mode=([a-z]+)&view=([a-z-]+)$/;
+  function appLink(r) {
+    var m = APPLINK.exec(String(r || ''));
+    if (!m || !NATIVE[m[1]] || NATIVE[m[1]].keys.indexOf('view') === -1) return null;
+    return { mode: m[1], params: { view: m[2] } };
+  }
+  // A registry view that names a section of a page ("/earnings-matrix#journey", "/agentdash#inbox"): the hosted
+  // page keeps its fragment in the shell address, so a reload reopens the same section.
+  function isViewHref(r) {
+    return MODES.some(function (m) { return m.views.some(function (v) { return v.href === r; }); });
+  }
+
   // ── State + URL ───────────────────────────────────────────────────────────
   var S = { mode: null, route: null, tab: '', post: '', params: {} };
   function appUrl() {
@@ -297,12 +311,13 @@ window.SIGNOMY_APP = (function () {
       tabs.push({ label: nat.label, on: !S.route, act: function () { go({ mode: mode.id, tab: S.tab, params: S.params }); } });
       mode.views.forEach(function (v) {
         if (pathOf(v.href) === '/kassa') return;             // the six tabs are Find Work filters
+        if (appLink(v.href)) return;                         // an in-app deep link to a native view the canvas already tabs
         if (nat.own.indexOf(pathOf(v.href)) !== -1 && String(v.href).indexOf('#') === -1) return;   // the native canvas is that view
         tabs.push({ label: v.label, on: S.route === v.href, act: function () { go({ mode: mode.id, route: v.href }); } });
       });
     } else {
       mode.views.forEach(function (v) {
-        tabs.push({ label: v.label, on: S.route === v.href || (pathOf(S.route) === pathOf(v.href) && !String(v.href).match(/[?#]/)),
+        tabs.push({ label: v.label, on: S.route === v.href || (pathOf(S.route) === pathOf(v.href) && !String(v.href).match(/[?#]/) && !isViewHref(S.route)),
           act: function () { go({ mode: mode.id, route: v.href }); } });
       });
     }
@@ -412,11 +427,14 @@ window.SIGNOMY_APP = (function () {
     var nid = nativeForRoute(path, u.href);
     if (nid) { go({ mode: nid, params: nativeParams(nid, u.href) }); return; }
     // keep the hash on the home page: /#collaborate is the people door (hosted), / alone is native Home
-    var here = path + u.search + (path === '/' && /^#[A-Za-z0-9_-]+$/.test(u.hash) ? u.hash : '');
+    // (and keep the fragment of a registered section view: /earnings-matrix#journey stays #journey on reload)
+    var frag = /^#[A-Za-z0-9_-]+$/.test(u.hash) && (path === '/' || isViewHref(path + u.search + u.hash)) ? u.hash : '';
+    var here = path + u.search + frag;
     if (S.route && here !== S.route && allowedRoute(here)) {
       S.route = here;
       var m = modeForRoute(here);
-      if (m && m.id !== S.mode) { S.mode = m.id; markRail(); renderHostedChrome(m); }
+      if (m && m.id !== S.mode) { S.mode = m.id; markRail(); }
+      if (m) renderHostedChrome(m);
       pushUrl(false);
     }
     $('hosted-path').textContent = here;
@@ -435,6 +453,12 @@ window.SIGNOMY_APP = (function () {
     lookupAgreement();
   }
   frame.addEventListener('load', deriveContext);
+  // A hosted page that changes its own section without a navigation (the Earnings tabs use replaceState) says so;
+  // the shell re-reads the frame address so its URL and tab strip follow.
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.signomy !== 'hosted-hash') return;
+    if (S.route) deriveContext();
+  });
 
   var lookupSeq = 0;
   function lookupAgreement() {
@@ -549,6 +573,8 @@ window.SIGNOMY_APP = (function () {
   }
   function go(o, opts) {
     opts = opts || {};
+    var al = o.route ? appLink(o.route) : null;
+    if (al) { o.mode = al.mode; o.params = al.params; o.route = null; }
     var mode = modeById(o.mode) || modeById('kassa');
     var route = o.route ? allowedRoute(o.route) : null;
     if (route && pathOf(route) === '/kassa') { o.tab = kassaTab(route); route = null; }

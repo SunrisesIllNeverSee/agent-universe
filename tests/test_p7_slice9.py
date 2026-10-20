@@ -262,7 +262,7 @@ def test_nav_registry_sitemaps_and_ai_files_do_not_link_to_redirected_urls():
     for mode in _cfg()["menu"]["modes"]:
         for v in mode["views"]:
             path = re.split(r"[?#]", v["href"])[0]
-            assert path not in redirected or path == "/meetings", v   # /meetings is a native-owned view (never fetched)
+            assert path not in redirected, v      # no exemption: the Meetings view is the in-app deep link now
     assert [l["href"] for l in _cfg()["fallbackLinks"] if l["label"] == "Portal"] == ["/portal-directory"]
     for m in re.finditer(r'"route": "([^"]+)"', cfg):
         assert re.split(r"[?#]", m.group(1))[0] not in redirected, m.group(1)
@@ -292,3 +292,132 @@ def test_visible_page_links_use_the_final_urls():
             if old in s:
                 stale.append((str(p.relative_to(FRONTEND)), old))
     assert not stale, stale[:5]
+
+
+# ── review fixes (2026-10-20): the link sweep also covers JS click targets, JSON-LD, the classic sub-bar ──
+def test_no_js_click_target_or_footer_link_uses_a_redirected_url():
+    """The first sweep rewrote href="..." tokens only; world/kingdoms click targets are quoted JS strings."""
+    redirected = ("/portal", "/earnings-journey", "/agent-earnings-journey", "/tools", "/meetings", "/shell")
+    pat = re.compile(r"""['"`](%s)(['"`?#])""" % "|".join(re.escape(r) for r in redirected))
+    allowed = {  # (file, why): the retired-URL table itself, native-owned routes that never reach the network, the unserved P3 file
+        "app.js", "app-comms.js", "shell.html", "pages.json"}
+    stale = []
+    for p in FRONTEND.rglob("*"):
+        if p.suffix not in (".html", ".js") or p.name in allowed:
+            continue
+        for n, line in enumerate(p.read_text(errors="ignore").splitlines(), 1):
+            if pat.search(line):
+                stale.append((str(p.relative_to(FRONTEND)), n, line.strip()[:90]))
+    assert not stale, stale[:8]
+    kingdoms = (FRONTEND / "kingdoms.html").read_text()
+    assert "url:'/portal-directory'" in kingdoms and "url:'/earnings-matrix#journey'" in kingdoms
+    assert "link:'/earnings-matrix#journey'" in (FRONTEND / "world.html").read_text()
+
+
+def test_footer_tools_link_lands_on_a_real_page():
+    js = (FRONTEND / "_footer.js").read_text()
+    assert "{ label: 'Tools',                 href: '/tools/earnings-calculator' }" in js
+    assert route_resolves("/tools/earnings-calculator")
+
+
+def test_classic_sub_bar_meetings_link_is_the_in_app_view():
+    for src in (_cfg(), json.loads((FRONTEND / "pages.json").read_text())):
+        civ = {m["id"]: m for m in src["menu"]["modes"]}["civitas"]
+        meet = [v for v in civ["views"] if v["label"] == "Meetings"][0]
+        assert meet["href"] == "/app?mode=civitas&view=meetings"
+        assert "/meetings" in civ["paths"]                          # an old deep link still resolves to the Civitas mode
+    # the app turns that registry link into the native canvas (never a hosted frame, never a tab duplicate)
+    assert "var APPLINK = /^\\/app\\?mode=([a-z]+)&view=([a-z-]+)$/;" in APP_JS
+    assert "if (al) { o.mode = al.mode; o.params = al.params; o.route = null; }" in APP_JS
+    assert "if (appLink(v.href)) return;" in APP_JS
+    assert APP_JS.index("var al = o.route ? appLink(o.route)") < APP_JS.index("var route = o.route ? allowedRoute(o.route) : null;")
+    # the app still refuses to host /app itself
+    assert "p === '/app' || p === '/shell'" in APP_JS
+
+
+def _json_ld(path):
+    s = Path(path).read_text()
+    return [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', s, re.S)]
+
+
+def test_structured_data_never_points_at_a_redirected_url():
+    redirected = set(SLICE9_REDIRECTS)
+    def urls(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                yield from urls(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from urls(v)
+        elif isinstance(o, str) and o.startswith("https://signomy.xyz"):
+            yield o
+    bad = []
+    for p in FRONTEND.rglob("*.html"):
+        for block in _json_ld(p):
+            for u in urls(block):
+                if urlsplit(u).path.rstrip("/") in redirected:
+                    bad.append((str(p.relative_to(FRONTEND)), u))
+    assert not bad, bad
+    home = [d for b in _json_ld(FRONTEND / "index.html") for d in (b.get("@graph") or [b])]
+    target = [d["potentialAction"]["target"] for d in home if isinstance(d, dict) and d.get("potentialAction")][0]
+    assert target.startswith("https://signomy.xyz/portal-directory?q=")
+
+
+@pytest.mark.parametrize("page,name", [("governance-checker", "Six Fold Flame Checker"),
+                                       ("earnings-calculator", "Agent Earnings and Trust Tier Fee Calculator")])
+def test_tool_breadcrumbs_are_home_then_the_page(page, name):
+    crumbs = [d for d in _json_ld(FRONTEND / "tools" / f"{page}.html") if d["@type"] == "BreadcrumbList"][0]["itemListElement"]
+    assert [(c["position"], c["name"]) for c in crumbs] == [(1, "Home"), (2, name)]
+    assert crumbs[1]["item"] == f"https://signomy.xyz/tools/{page}"
+
+
+# ── merged calculator: the address always matches what a reload shows ────────
+def test_calculator_reload_honours_an_explicit_hash_over_the_path():
+    page = (FRONTEND / "tools" / "earnings-calculator.html").read_text()
+    start = page.split("var onFeeUrl = ")[1].split(";")[0]
+    # hash present -> the hash decides; no hash -> the path decides
+    assert "location.hash === '#fees' || location.hash === '#earnings'" in start
+    assert "? location.hash === '#fees'" in start and start.index("? location.hash") < start.index("location.pathname")
+    assert "setMode(onFeeUrl ? 'fees' : 'earnings', false)" in page
+
+
+@pytest.mark.parametrize("path,hash_,want", [
+    ("/tools/trust-tier-calculator", "", "fees"), ("/tools/trust-tier-calculator", "#fees", "fees"),
+    ("/tools/trust-tier-calculator", "#earnings", "earnings"),          # the reload bug: path used to win
+    ("/tools/earnings-calculator", "", "earnings"), ("/tools/earnings-calculator", "#fees", "fees"),
+    ("/tools/earnings-calculator", "#earnings", "earnings"),
+])
+def test_calculator_start_view_logic_runs_as_written(path, hash_, want):
+    """Run the page's own start-view expression, not a copy of it."""
+    import shutil, subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not available")
+    page = (FRONTEND / "tools" / "earnings-calculator.html").read_text()
+    expr = "var onFeeUrl = " + page.split("var onFeeUrl = ")[1].split(";")[0] + ";"
+    js = "var location=%s;%s console.log(onFeeUrl?'fees':'earnings');" % (json.dumps({"pathname": path, "hash": hash_}), expr)
+    out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == want
+
+
+# ── app deep link to a page section keeps the section ────────────────────────
+def test_app_keeps_the_fragment_of_a_registered_section_view():
+    assert "function isViewHref(r)" in APP_JS
+    assert "var frag = /^#[A-Za-z0-9_-]+$/.test(u.hash) && (path === '/' || isViewHref(path + u.search + u.hash)) ? u.hash : '';" in APP_JS
+    assert "var here = path + u.search + frag;" in APP_JS
+    # a fragment view owns its tab: the plain Matrix tab is not lit as well
+    assert "!isViewHref(S.route)" in APP_JS
+    # the tab strip follows a route change inside the same mode
+    assert "if (m) renderHostedChrome(m);" in APP_JS
+
+
+def test_matrix_page_tells_the_shell_which_tab_is_open():
+    page = (FRONTEND / "agent-earnings-matrix.html").read_text()
+    fn = page.split("function showTab")[1].split("\n}\n")[0]
+    assert "window.parent.postMessage({signomy:'hosted-hash'},location.origin)" in fn
+    assert "e.origin !== location.origin || e.source !== frame.contentWindow" in APP_JS      # only our own frame
+    assert "e.data.signomy !== 'hosted-hash'" in APP_JS
+    # the registry views the Earnings tab strip is built from
+    econ = {m["id"]: m for m in _cfg()["menu"]["modes"]}["economy"]
+    assert {"label": "Earnings Matrix", "href": "/earnings-matrix"} in econ["views"]
+    assert {"label": "Earnings Journey", "href": "/earnings-matrix#journey"} in econ["views"]

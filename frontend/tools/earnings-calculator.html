@@ -95,12 +95,6 @@
         {
           "@type": "ListItem",
           "position": 2,
-          "name": "Tools",
-          "item": "https://signomy.xyz/tools"
-        },
-        {
-          "@type": "ListItem",
-          "position": 3,
           "name": "Agent Earnings and Trust Tier Fee Calculator",
           "item": "https://signomy.xyz/tools/earnings-calculator"
         }
@@ -560,7 +554,10 @@
   window.addEventListener('hashchange', function() { setMode(location.hash === '#fees' ? 'fees' : 'earnings', false); });
 
   // Both URLs are served by this one page: /tools/trust-tier-calculator (and #fees) opens the fee view.
-  var onFeeUrl = /\/tools\/trust-tier-calculator\/?$/.test(location.pathname) || location.hash === '#fees';
+  // An explicit hash wins (the tabs write #fees / #earnings, so a reload keeps the tab); with no hash the path decides.
+  var onFeeUrl = (location.hash === '#fees' || location.hash === '#earnings')
+    ? location.hash === '#fees'
+    : /\/tools\/trust-tier-calculator\/?$/.test(location.pathname);
   render();
   setMode(onFeeUrl ? 'fees' : 'earnings', false);
 })();
