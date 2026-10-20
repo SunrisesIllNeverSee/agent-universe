@@ -54,11 +54,19 @@ def test_entry_free_form_fields_are_bounded(client):
     assert ok.status_code in (200, 201), ok.text
 
 
-def test_two_ends_in_flight_pay_once(app, client):
+def test_two_ends_in_flight_pay_once(app, client, monkeypatch):
     """Six operator ends fired together all saw 'no payouts yet' and paid six times; one end at a time per mission."""
     import asyncio
 
     import httpx
+
+    from app.routes import missions as missions_mod
+    real_seed = missions_mod._payout_seed
+
+    async def slow_seed(*a, **kw):      # a real request awaits I/O here; give the other ends a chance to run
+        await asyncio.sleep(0.02)
+        return await real_seed(*a, **kw)
+    monkeypatch.setattr(missions_mod, "_payout_seed", slow_seed)
 
     poster, entrant = _agent(client), _agent(client)
     slot = _mk_slot(client, poster)
