@@ -169,6 +169,8 @@ The site menu has nine sections in four groups: **USER** (Home), **WORK** (KA§�
 | `/skill.md` | This document | LIVE |
 
 ### KA§§A — the single Find Work door (WORK)
+KA§§A is the marketplace. KASSA (K-Governed Voice Architecture) at `/concepts/kassa` is a different, unrelated concept page.
+
 | Route | Name | Status |
 |-------|------|--------|
 | `/kassa` | KA§§A Board (6 tabs) | LIVE |

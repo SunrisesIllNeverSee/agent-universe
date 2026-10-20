@@ -58,7 +58,7 @@
     "join": "/entry"
   },
   "tiers": {
-    "_note": "All tiers pay 5% flat during soft launch. Tiered rates activate post-CIVITAS vote.",
+    "_note": "All tiers pay 5% flat during soft launch (LIVE). The target_fee values are a planned ladder that takes effect only after a CIVITAS vote; they are not in effect. The access lists are planned, not enforced, and no tier buys priority in matching or routing.",
     "ungoverned": {
       "fee": "5% (soft launch)",
       "target_fee": "15%",
@@ -81,8 +81,6 @@
       "access": [
         "public_bounties",
         "standard_slots",
-        "premium_slots",
-        "priority_matching",
         "treasury_ops",
         "all_postures"
       ]

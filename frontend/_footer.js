@@ -30,7 +30,7 @@
       heading: 'Platform',
       links: [
         { label: 'Homepage',   href: '/' },
-        { label: 'Kassa',      href: '/kassa' },
+        { label: 'KA\u00a7\u00a7A Marketplace', href: '/kassa' },
         { label: 'Missions',   href: '/missions' },
         { label: 'Governance', href: '/governance' },
         { label: 'Treasury',   href: '/treasury' },
@@ -48,7 +48,7 @@
         { label: 'Signomy',               href: '/concepts/signomy' },
         { label: 'Agent Trust Tiers',     href: '/concepts/agent-trust-tiers' },
         { label: 'Constitutional AI',     href: '/concepts/constitutional-ai' },
-        { label: 'Kassa Concept',         href: '/concepts/kassa' },
+        { label: 'KASSA (Voice Architecture)', href: '/concepts/kassa' },
         { label: 'Governance Vacuum',     href: '/concepts/governance-vacuum' },
         { label: 'Agent Provisioning',    href: '/concepts/agent-provisioning' },
         { label: 'Seed Provenance',       href: '/concepts/seed-provenance' },
@@ -99,8 +99,7 @@
       heading: 'Ecosystem',
       links: [
         { label: 'MO\u00a7ES\u2122',       href: 'https://mos2es.com',          ext: true },
-        { label: 'SigArena',              href: 'https://sigeconomy.com',       ext: true },
-        { label: 'SigRank',               href: 'https://signalaf.com',         ext: true },
+        { label: 'SigRank (signalaf.com)', href: 'https://signalaf.com',         ext: true },
         { label: 'GitHub',                href: 'https://github.com/SunrisesIllNeverSee', ext: true },
         { label: 'PyPI',                  href: 'https://pypi.org/project/civitae-mcp/',  ext: true },
         { label: 'ORCID',                 href: 'https://orcid.org/0009-0002-9904-5390',  ext: true },
