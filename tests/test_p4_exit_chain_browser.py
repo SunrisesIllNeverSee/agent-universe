@@ -44,6 +44,8 @@ def _clock():
         off = 0.0
     return datetime.now(UTC) + timedelta(seconds=off)
 state.workentry._clock = _clock
+from tests._legacy_pages import mount_retired_pages   # /shell and /meetings redirect in the product; see that module
+mount_retired_pages(app, root / "frontend")
 uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[3]), log_level="warning")
 """
 

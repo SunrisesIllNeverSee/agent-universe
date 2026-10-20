@@ -226,12 +226,14 @@ def test_no_design_tool_ids_in_frontend():
 def test_menu_shell_entry_opens_the_app_and_legacy_shell_stays():
     for menu in (_menu(), json.loads((FRONTEND / "pages.json").read_text())["menu"]):
         assert menu["shell"]["href"] == "/app"
-        assert menu["legacyShell"]["href"] == "/shell"
+        assert "legacyShell" not in menu       # slice 9 (owner R1): /shell redirects to /app
     # the nav dropdown renders the registry's shell entry (now the app)
     assert "dropLinks.push({ label: MENU.shell.label, href: MENU.shell.href })" in NAV_JS
     skill = (FRONTEND / "skill.md").read_text()
-    assert "| `/app` | SIGNOMY app" in skill and "| `/shell` | Legacy P3 shell" in skill
-    assert (FRONTEND / "shell.html").exists()          # the legacy shell is not deleted
+    # slice 9 (owner R1): /shell is a 301 to /app; skill.md lists it with the old addresses, not as a route
+    assert "| `/app` | SIGNOMY app" in skill and "| `/shell` | Legacy P3 shell" not in skill
+    assert "`/shell` (the retired P3 shell" in skill
+    assert (FRONTEND / "shell.html").exists()          # the retired shell file is kept, not deleted
 
 
 def test_no_nav_v2_cache_key_remains():
@@ -1142,7 +1144,7 @@ def test_economy_is_a_native_canvas():
     assert "if (u.pathname === '/treasury') out.view = 'treasury'; else if (u.pathname === '/economics') out.view = 'fees';" in APP_JS
     # Payments, Earnings Matrix, Earnings Journey and Seeds stay hosted tabs of the mode
     assert [v["href"] for v in next(m for m in _menu()["modes"] if m["id"] == "economy")["views"]] == [
-        "/economics", "/treasury", "/connect", "/earnings-matrix", "/earnings-journey", "/seeds"]
+        "/economics", "/treasury", "/connect", "/earnings-matrix", "/earnings-matrix#journey", "/seeds"]
     # no theme override: money uses the app's default (gold) language, like Home / Missions / Comms
     assert "mode.id === 'command' || mode.id === 'civitas' ? mode.id : 'default'" in APP_JS
     assert "Economy" in (FRONTEND / "skill.md").read_text() and "/app?mode=economy&view=<view>&filter=<filter>" in (FRONTEND / "skill.md").read_text()

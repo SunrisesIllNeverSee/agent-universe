@@ -125,7 +125,8 @@ def test_rest_still_binds_actor_to_credentials(client, admin_client):
 def test_meetings_page_registered_and_in_civitas_mode():
     root = Path(__file__).resolve().parents[1]
     assert (root / "frontend" / "meetings.html").exists()
-    assert '"route": "/meetings"' in (root / "config" / "pages.json").read_text()
+    # slice 9 (owner R2): the registry entry points at the native Civitas view; /meetings itself 301-redirects there
+    assert '"route": "/app?mode=civitas&view=meetings"' in (root / "config" / "pages.json").read_text()
     shell = (root / "frontend" / "shell.html").read_text()
     assert 'routes:["/governance","/meetings"' in shell
 

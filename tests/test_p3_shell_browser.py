@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 sync_api = pytest.importorskip("playwright.sync_api")
 
 MODES = [
-    ("orient", "/portal"), ("find", "/kassa"), ("mc", "/agentdash"),
+    ("orient", "/portal-directory"), ("find", "/kassa"), ("mc", "/agentdash"),
     ("deploy", "/deploy"), ("command", "/command"), ("campaign", "/campaign"),
     ("civitas", "/governance"), ("comms", "/forums"), ("econ", "/economics"),
     ("world", "/world"), ("ref", "/vault"),
@@ -36,7 +36,10 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from app.server import create_app
 import uvicorn
-uvicorn.run(create_app(Path(sys.argv[2])), host="127.0.0.1", port=int(sys.argv[3]), log_level="warning")
+app = create_app(Path(sys.argv[2]))
+from tests._legacy_pages import mount_retired_pages   # /shell and /meetings redirect in the product; see that module
+mount_retired_pages(app, Path(sys.argv[2]) / "frontend")
+uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[3]), log_level="warning")
 """
 
 
@@ -106,7 +109,7 @@ def test_shell_walks_all_modes_signed_in_in_groups(live_url, browser):
     agent = resp.json()
     ctx = browser.new_context()
     page = ctx.new_page()
-    page.goto(live_url + "/portal")
+    page.goto(live_url + "/portal-directory")
     # Exactly what /entry stores after signup (entry.html storeAndShow).
     page.evaluate("""a => {
         localStorage.setItem('au_agent_id', a.agent_id);
@@ -145,8 +148,8 @@ def test_cold_load_rejects_unregistered_routes(live_url, browser, hostile):
     ctx = browser.new_context()
     page = ctx.new_page()
     page.goto(live_url + "/shell?route=" + hostile)
-    _wait_frame(page, "/portal")
-    assert _frame_path(page) == "/portal"
+    _wait_frame(page, "/portal-directory")
+    assert _frame_path(page) == "/portal-directory"
     ctx.close()
 
 
@@ -160,7 +163,7 @@ def test_cold_load_keeps_registered_deep_link(live_url, browser):
 
 
 @pytest.mark.parametrize("route,mode", [
-    ("/seeds", "econ"), ("/earnings-journey", "econ"), ("/advisory", "civitas"),
+    ("/seeds", "econ"), ("/earnings-matrix", "econ"), ("/advisory", "civitas"),
     ("/forums", "comms"), ("/world", "world"),
 ])
 def test_deep_link_lands_in_its_mode_sidebar(live_url, browser, route, mode):
@@ -177,7 +180,7 @@ def test_gear_opens_console(live_url, browser):
     ctx = browser.new_context()
     page = ctx.new_page()
     page.goto(live_url + "/shell")
-    _wait_frame(page, "/portal")
+    _wait_frame(page, "/portal-directory")
     # /console is operator-only: for an unauthenticated visitor its own script redirects the frame to
     # /dashboard?next=/console. Waiting for the frame to *rest* on /console therefore raced that redirect
     # (passed only if polled before it fired). The gear's contract is that the shell requests /console in

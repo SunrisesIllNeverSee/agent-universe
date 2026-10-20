@@ -2,15 +2,17 @@
 from pathlib import Path
 
 
-def test_shell_route_serves(client):
-    r = client.get("/shell")
-    assert r.status_code == 200
-    assert "text/html" in r.headers["content-type"]
+def test_shell_route_redirects_to_the_app(client):
+    # slice 9 (owner R1, 2026-10-20): /shell is retired and 301-redirects to /app
+    r = client.get("/shell", follow_redirects=False)
+    assert r.status_code == 301
+    assert r.headers["location"] == "/app"
 
 
-def test_shell_route_deep_link(client):
-    r = client.get("/shell?route=/kassa")
-    assert r.status_code == 200
+def test_shell_route_deep_link_is_kept(client):
+    r = client.get("/shell?route=/kassa", follow_redirects=False)
+    assert r.status_code == 301
+    assert r.headers["location"] == "/app?route=/kassa"
 
 
 def test_shell_structure_landmarks():
@@ -179,7 +181,8 @@ def test_review_gap_pages_have_a_sidebar_home():
     # and each is a registered page, so the shell will host it
     pages = json.loads(Path("config/pages.json").read_text())
     text = json.dumps(pages)
-    for route in ("/seeds", "/advisory", "/earnings-journey"):
+    # slice 9: the journey is a section of the merged earnings page, so its registry entry points there
+    for route in ("/seeds", "/advisory", "/earnings-matrix#journey"):
         assert f'"route": "{route}"' in text
 
 

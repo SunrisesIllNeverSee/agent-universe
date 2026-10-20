@@ -151,9 +151,10 @@ def test_refinery_switchboard_are_coming_entries_not_modes():
 
 def test_shell_reachable_from_menu_and_shell_uses_helpwanted():
     # owner decision 2026-10-16: the menu "Shell" entry opens the new app (/app);
-    # the P3 shell stays reachable at /shell as the legacy shell.
+    # slice 9 (owner R1, 2026-10-20): /shell now 301-redirects to /app, so there is no legacy-shell menu entry.
     assert _cfg()["menu"]["shell"]["href"] == "/app"
-    assert _cfg()["menu"]["legacyShell"]["href"] == "/shell"
+    assert "legacyShell" not in _cfg()["menu"]
+    assert vercel_redirects()["/shell"] == ("/app", 301)
     assert route_resolves("/shell")
     assert '"/openroles"' not in (FRONTEND / "shell.html").read_text()
 
@@ -290,13 +291,16 @@ def test_mapsite_is_an_alias_of_sitemap_on_both_hosts():
 
 
 def test_portal_and_sitemap_both_kept_and_cross_linked_with_static_fallback():
-    portal = (FRONTEND / "portal.html").read_text()
+    # slice 9 (owner R3): /portal redirects into the app; the directory page lives on at /portal-directory,
+    # which is the Portal view's non-redirecting source and the static fallback.
+    portal = (FRONTEND / "portal-directory.html").read_text()
     sitemap = (FRONTEND / "sitemap.html").read_text()
     assert 'href="/sitemap"' in portal
-    assert 'href="/portal"' in sitemap
+    assert 'href="/portal-directory"' in sitemap
     for html in (portal, sitemap):
         assert "/assets/pages.json" in html
-    assert "/portal" not in vercel_redirects()
+    assert vercel_redirects()["/portal"] == ("/app?mode=home&route=/portal-directory", 301)
+    assert "/portal-directory" not in vercel_redirects()
 
 
 def test_agent_profile_templates_not_merged_behaviours_differ():

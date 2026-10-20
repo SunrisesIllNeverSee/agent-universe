@@ -37,6 +37,8 @@ sys.path.insert(0, sys.argv[1])
 from app.server import create_app
 import uvicorn
 app = create_app(Path(sys.argv[2]))
+from tests._legacy_pages import mount_retired_pages   # /shell and /meetings redirect in the product; see that module
+mount_retired_pages(app, Path(sys.argv[2]) / "frontend")
 from app.deps import state
 now = datetime.now(UTC).isoformat()
 state.kassa.insert_post({"id": sys.argv[4], "tab": "bounties", "title": "Magic poster post", "tag": "t",
@@ -506,7 +508,7 @@ def test_shell_inspector_shows_real_agreement_values(live, browser):
     _wait_insp(page, "agreement_id", w["aid"])
     # nothing on record: honest, not a placeholder
     page = ctx.new_page()
-    page.goto(live.url + "/shell?route=/portal")
+    page.goto(live.url + "/shell?route=/portal-directory")
     _wait_insp(page, "agreement_id", "none on record")
     assert _insp(page)["workentry"] == "none on record"
     ctx.close()
