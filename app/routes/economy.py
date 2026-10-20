@@ -521,12 +521,15 @@ async def get_leaderboard(request: Request, trust: str = "governed") -> dict:
             return int(reg.get("missions_completed", m.get(aid, {}).get("missions_completed", 0)) or 0)
         ordered = sorted(filtered, key=lambda e: (-_missions(e["agent_id"]), e["agent_id"]))
         filtered = [{"rank": i + 1, "agent_id": e["agent_id"]} for i, e in enumerate(ordered)]
-    return {
+    body = {
         "leaderboard": filtered,
         "trust_filter": trust,
         "note": "Leaderboard shows verified signal — sovereignty is universal, position is earned.",
-        "platform_revenue": state.economy.treasury.platform_revenue(),
     }
+    if viewer is not None and viewer.kind == "operator":
+        # Platform revenue is an operator figure, not a public one (T14).
+        body["platform_revenue"] = state.economy.treasury.platform_revenue()
+    return body
 
 
 # ── Withdraw ─────────────────────────────────────────────────────────────────
