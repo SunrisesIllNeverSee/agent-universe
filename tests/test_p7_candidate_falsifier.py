@@ -81,3 +81,14 @@ def test_two_ends_in_flight_pay_once(app, client, monkeypatch):
     codes = sorted(r.status_code for r in asyncio.run(go()))
     assert codes == [200, 409, 409, 409, 409, 409], codes
     assert round(state.economy.treasury.balance(entrant["id"]) - before, 2) == 100.0
+
+
+def test_kassa_post_fields_are_bounded(client):
+    poster = _agent(client)
+    base = {"tab": "bounties", "title": "t", "body": "b", "from_name": "n", "from_email": "o@example.com", "tag": "t"}
+    for bad in ({"tab": "x" * 41}, {"body": "b" * 20_001}, {"from_email": "no-at-sign"}, {"from_email": "a@" + "b" * 260},
+                {"urgency": "u" * 21}):
+        r = client.post("/api/kassa/posts", headers=poster["h"], json={**base, **bad})
+        assert r.status_code == 400, (list(bad), r.status_code)
+    ok = client.post("/api/kassa/posts", headers=poster["h"], json={**base, "body": "b" * 19_000})
+    assert ok.status_code == 200, ok.text
