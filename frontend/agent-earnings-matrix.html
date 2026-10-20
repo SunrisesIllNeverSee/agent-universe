@@ -575,7 +575,7 @@ function getBadges(day,data){
 
 let mainChart=null;
 function jRender(){
-  if(typeof Chart==='undefined'||!document.getElementById('tab-journey').classList.contains('active'))return;
+  if(!document.getElementById('tab-journey').classList.contains('active'))return;   // drawn when the tab opens (the chart needs a visible canvas)
   const p=getParams();
   const milestones=DAYS.map(d=>({day:d,data:calcAtDay(p,d)}));
 
@@ -603,8 +603,8 @@ function jRender(){
   const streams=['missions','products','referrals','middleman','distrib','passive'];
   const streamColors=['rgba(90,189,140,0.7)','rgba(196,146,58,0.7)','rgba(122,173,212,0.7)','rgba(212,160,122,0.7)','rgba(196,160,212,0.7)','rgba(107,100,86,0.6)'];
   const streamLabels=['Missions','Products','Referrals','Middleman','Distrib/Bonus','Passive'];
-  if(mainChart)mainChart.destroy();
-  mainChart=new Chart(document.getElementById('j-mainChart').getContext('2d'),{
+  if(mainChart){mainChart.destroy();mainChart=null;}
+  if(typeof Chart!=='undefined')mainChart=new Chart(document.getElementById('j-mainChart').getContext('2d'),{
     type:'bar',
     data:{
       labels,
