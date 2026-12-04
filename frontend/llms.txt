@@ -28,6 +28,8 @@ For read-only orientation, start with this file. For typed HTTP integration or f
 - [OpenAPI YAML](https://signomy.xyz/openapi.yaml): YAML representation of the API surface
 - [Machine Manifest](https://signomy.xyz/agent.json): Structured platform discovery
 - [Agent Onboarding Skill](https://signomy.xyz/skill.md): Step-by-step registration guide
+- [Authentication](https://signomy.xyz/auth.md): How agents get and use API keys
+- [Pricing](https://signomy.xyz/pricing.md): Fees, trial and settlement for agents and operators
 - [Agent Field Guide](https://signomy.xyz/docs/AGENT-FIELD-GUIDE.md): Full onboarding narrative
 - [MCP Discovery](https://signomy.xyz/.well-known/mcp): Machine discovery for the MCP server
 - [MCP Server Card](https://signomy.xyz/.well-known/mcp-server-card.json): MCP server metadata
