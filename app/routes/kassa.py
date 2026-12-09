@@ -20,6 +20,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import re
 import secrets
 import time as _time
 from datetime import UTC, datetime, timedelta
@@ -1026,16 +1027,30 @@ async def submit_kassa_post(request: Request) -> dict:
         poster_agent_id = _principal.agent_id
         _check_rate_limit(request, "kassa_posts", max_hits=5)
     payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="JSON object required")
+    # Free-text fields must be strings (a number or list used to raise 500) and are measured after strip
+    # (a 1 MB title was accepted and silently truncated; a 2 MB body and an address with no @ were queued).
+    for _f, _max in (("tab", 40), ("title", 300), ("tag", 60), ("body", 20_000), ("urgency", 20),
+                     ("from_name", 80), ("from_email", 254)):
+        _v = payload.get(_f)
+        if _v is not None and (not isinstance(_v, str) or len(_v.strip()) > _max):
+            raise HTTPException(status_code=400, detail=f"{_f} must be a string of at most {_max} characters")
+    reward = payload.get("reward")
+    if reward is not None and (isinstance(reward, bool) or not isinstance(reward, (str, int, float))
+                               or len(str(reward)) > 100):
+        raise HTTPException(status_code=400, detail="reward must be a string or number of at most 100 characters")
     tab = (payload.get("tab") or "").strip()
     title = sanitize_name((payload.get("title") or "").strip())
     tag = sanitize_name((payload.get("tag") or "").strip(), max_length=60)
     body = sanitize_text((payload.get("body") or "").strip())
     urgency = (payload.get("urgency") or "normal").strip()
-    reward = payload.get("reward")
     from_name = sanitize_name((payload.get("from_name") or "").strip(), max_length=80)
     from_email = (payload.get("from_email") or "").strip()
     if not tab or not title or not body or not from_name or not from_email:
         raise HTTPException(status_code=400, detail="tab, title, body, from_name, from_email required")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+", from_email):
+        raise HTTPException(status_code=400, detail="from_email must look like name@domain")
     # G2 option D: optional poster-declared answer window, validated and clamped (12-168 h).
     from app.workentry_store import clamp_answer_window
     try:

@@ -139,7 +139,9 @@ def test_operator_claim_over_held_funds_is_bounded(client):
     _fill(client, entrant, slot["id"])
     out = client.post(f"/api/missions/{slot['mission_id']}/end", headers=ADMIN, json={"payout_per_slot": 500}).json()
     assert out["payouts"] == [] and out["payout_errors"][0]["code"] == "exceeds_held"
-    assert out["escrow"]["refunded"] == 30                                  # mission ended; held funds go home
+    assert out["escrow"]["refunded"] == 0.0 and not out["settled"]          # unpaid slot: funds stay held
+    fixed = client.post(f"/api/missions/{slot['mission_id']}/end", headers=ADMIN, json={"payout_per_slot": 10}).json()
+    assert fixed["settled"] and len(fixed["payouts"]) == 1 and fixed["escrow"]["refunded"] > 0
 
 
 def test_no_escrow_keeps_operator_payout(client):
