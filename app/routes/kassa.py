@@ -172,7 +172,7 @@ async def kassa_agent_register(payload: KassaRegisterPayload, request: Request) 
         raise HTTPException(status_code=400, detail="Agent name required")
 
     # The three registration APIs consume the same persisted creation budget.
-    from app.registration_guard import REGISTRATION_LOCK, admit_signup, consume_invite, origin_has_capacity
+    from app.registration_guard import PENDING_NOTE, REGISTRATION_LOCK, admit_signup, consume_invite, origin_has_capacity
     from app.rate_limit import client_ip
     from app.routes import provision
 
@@ -249,7 +249,8 @@ async def kassa_agent_register(payload: KassaRegisterPayload, request: Request) 
         "status": status,
         "token": token,
         "expires_in": f"{_JWT_EXPIRY_HOURS}h",
-        "note": "Store api_key securely -- it will not be shown again. Use token for Bearer auth.",
+        "note": "Store api_key securely -- it will not be shown again. Use token for Bearer auth."
+                + ("" if status == "active" else " " + PENDING_NOTE),
     }
 
 

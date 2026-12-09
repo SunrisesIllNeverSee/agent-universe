@@ -5,6 +5,7 @@ This is process-local; production must remain one worker until an atomic
 multi-process backing store replaces the JSON registry.
 """
 import hashlib
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -33,17 +34,26 @@ def origin_has_capacity(registry: list[dict], source_ip: str | None) -> bool:
 #             without one nothing is created
 # SIGNUP_APPROVAL_MODE (env) overrides provision.approval_mode so the operator
 # can switch modes from the host without hand-editing live provision.json.
-# Unknown values fail closed to "invite".
+# Unknown values fall back to "manual" (what REST signup did for any non-auto
+# value before this gate existed) and log a warning.
 
 SIGNUP_MODES = ("auto", "manual", "invite")
 INVITE_MAX_BATCH = 50
 INVITE_MAX_DAYS = 90
 
 
+PENDING_NOTE = ("Registration is pending operator approval: your api_key and token "
+                "will not authenticate until an operator approves this agent.")
+
+
 def signup_mode(provision: dict) -> str:
     raw = os.environ.get("SIGNUP_APPROVAL_MODE") or provision.get("approval_mode", "auto")
     mode = str(raw or "auto").strip().lower()
-    return mode if mode in SIGNUP_MODES else "invite"
+    if mode in SIGNUP_MODES:
+        return mode
+    logging.getLogger("civitae.signup").warning(
+        "unknown signup approval mode %r; treating as manual", raw)
+    return "manual"
 
 
 def _invite_hash(code: str) -> str:
@@ -82,7 +92,7 @@ def admit_signup(provision: dict, invite_code: str | None) -> tuple[str | None, 
         return "active", None, None
     if mode == "manual":
         return "pending", None, None
-    code = (invite_code or "").strip()
+    code = invite_code.strip() if isinstance(invite_code, str) else ""
     if code:
         digest = _invite_hash(code)
         for invite in provision.get("invites", []):

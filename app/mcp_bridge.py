@@ -342,7 +342,7 @@ class MCPBridge:
                 span.set_attribute("mcp.tool", "civitae_register")
                 span.set_attribute("mcp.handle", handle)
                 runtime = _state.runtime
-                from .registration_guard import REGISTRATION_LOCK, admit_signup, consume_invite, origin_has_capacity
+                from .registration_guard import PENDING_NOTE, REGISTRATION_LOCK, admit_signup, consume_invite, origin_has_capacity
                 from .forensic_logging import current_call
                 from .routes import provision as _provision
 
@@ -429,7 +429,8 @@ class MCPBridge:
                     "governance": entry["governance"],
                     "role": entry["role"],
                     "onboarding": "https://signomy.xyz/skill.md",
-                    "note": "Save your api_key — it is not recoverable.",
+                    "note": "Save your api_key — it is not recoverable."
+                            + ("" if status == "active" else " " + PENDING_NOTE),
                     "seed_doi": seed_doi, "provenance_error": seed_doi is None,
                 }
 

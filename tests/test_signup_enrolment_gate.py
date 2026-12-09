@@ -59,7 +59,7 @@ def issue(client, count=1, **extra):
 def test_mode_resolution(monkeypatch):
     assert signup_mode({}) == "auto"
     assert signup_mode({"approval_mode": "manual"}) == "manual"
-    assert signup_mode({"approval_mode": "bogus"}) == "invite"  # fail closed
+    assert signup_mode({"approval_mode": "require_approval"}) == "manual"  # legacy non-auto
     monkeypatch.setenv("SIGNUP_APPROVAL_MODE", "invite")
     assert signup_mode({"approval_mode": "auto"}) == "invite"  # env overrides config
 
@@ -73,6 +73,8 @@ def test_invite_mode_refuses_all_three_paths_without_creating(client, monkeypatc
     monkeypatch.setenv("SIGNUP_APPROVAL_MODE", "invite")
     assert rest(client).status_code == 403
     assert rest(client, invite_code="inv_wrong").status_code == 403
+    for junk in (123, ["inv_x"], {"code": "inv_x"}):
+        assert rest(client, invite_code=junk).status_code == 403
     assert kassa(client).status_code == 403
     assert "invite-only" in mcp()
     assert state.runtime.registry == []
@@ -119,6 +121,11 @@ def test_manual_mode_pends_every_path(client, monkeypatch):
     class _Req:
         headers = {"Authorization": f"Bearer {k.json()['api_key']}"}
     assert active_agent_from_bearer(_Req(), state.runtime.registry) is None
+    assert "pending operator approval" in k.json()["note"]
+    # ...and neither does its JWT.
+    from app.auth import agent_token_alive
+    agent = next(a for a in state.runtime.registry if a["agent_id"] == k.json()["agent_id"])
+    assert agent_token_alive(agent, {"epoch": 0}) is False
 
 
 def test_invite_admin_endpoints_require_admin(client):
