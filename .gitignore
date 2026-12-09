@@ -75,3 +75,6 @@ Devins_Plans/state/.role-*
 
 # Working pads / session coordination — workspace, not product
 Devins_Plans/
+
+# Local archives: scripts/backup_live_data.sh writes live Railway data here; release freezes. Never commit.
+/_archive/

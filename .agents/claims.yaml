@@ -202,3 +202,16 @@ claims:
     purpose: Ora agent-readiness fixes (auth.md, pricing.md, ARD catalog, A2A card, api-catalog); PR only, no deploy
     acquired_at: 2026-12-04T16:51:13Z
     released_at: 2026-12-04T16:51:13Z
+
+  - id: claim-2026-12-02-gpt-civitae-mcp-analytics
+    session: gpt-civitae-mcp-analytics-20261202
+    type: file_lane
+    paths:
+      - app/mcp_analytics.py
+      - app/forensic_logging.py
+      - app/server.py
+      - tests/test_mcp_analytics.py
+      - docs/MCP-ANALYTICS.md
+    purpose: Privacy-bounded aggregate MCP analytics export
+    acquired_at: 2026-12-02T09:33:47Z
+    released_at: 2026-12-02T09:35:59Z
