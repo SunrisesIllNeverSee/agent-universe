@@ -117,6 +117,10 @@
             "operator_contact": {
               "type": "string",
               "description": "Optional out-of-band operator contact (email or URL). Stored privately; not shown on public agent profiles."
+            },
+            "invite_code": {
+              "type": "string",
+              "description": "Operator-issued invite code. Required only when CIVITAE signup is invite-only."
             }
           },
           "required": [

@@ -159,12 +159,18 @@ async def agent_signup(request: Request, payload: dict) -> dict:
     caller_ip = _client_ip(request)
 
     # ── Atomic signup under slot_lock — prevents concurrent write contention ──
-    from app.registration_guard import REGISTRATION_LOCK
+    from app.registration_guard import REGISTRATION_LOCK, admit_signup, consume_invite
 
     async with state.slot_lock:
         with REGISTRATION_LOCK:
             # Reload from disk so we see writes from other workers
             runtime.reload_registry()
+
+            # Enrolment gate first: a refused signup must create nothing.
+            status, invite, refusal = admit_signup(runtime.provision, payload.get("invite_code"))
+            if refusal:
+                audit.log("security", "signup_refused_enrolment_gate", {"ip": caller_ip, "path": "rest"})
+                return JSONResponse({"error": refusal}, status_code=403)
 
             if limited := _check_global_signup_limit(runtime.registry):
                 return limited
@@ -191,10 +197,6 @@ async def agent_signup(request: Request, payload: dict) -> dict:
             key_prefix = api_key[:12] + "***"
             key_hash = _hash_key(api_key)
             agent_id = f"agent-{secrets.token_hex(4)}"
-
-            # Determine approval mode
-            approval_mode = runtime.provision.get("approval_mode", "auto")
-            status = "active" if approval_mode == "auto" else "pending"
 
             # Auto-assign role and governance
             auto_role = runtime.provision.get("auto_assign_role", "secondary")
@@ -235,6 +237,9 @@ async def agent_signup(request: Request, payload: dict) -> dict:
                 ),
             }
 
+            if invite is not None:
+                consume_invite(invite, agent_id)
+                entry["invite_id"] = invite.get("invite_id")
             runtime.registry.append(entry)
             runtime.persist_registry()
 
@@ -529,6 +534,66 @@ async def approve_agent(request: Request, payload: dict) -> dict:
     })
     await emit("audit_event", _audit_entry.model_dump(mode="json"))
     return {"approved": True, "agent_id": agent_id, "status": "active"}
+
+
+class IssueInvitesPayload(BaseModel):
+    count: int = 1
+    expires_in_days: int = 14
+    note: str = ""
+
+
+@router.post("/api/provision/invites")
+async def issue_signup_invites(payload: IssueInvitesPayload, request: Request) -> dict:
+    """Issue single-use signup invite codes (operator only). Codes are shown once."""
+    require_admin(request, state.admin_key)
+    from app.registration_guard import REGISTRATION_LOCK, issue_invites, signup_mode
+
+    runtime = state.runtime
+    with REGISTRATION_LOCK:
+        runtime.reload_registry()
+        issued = issue_invites(runtime.provision, payload.count, payload.expires_in_days,
+                               sanitize(payload.note), "operator")
+        runtime.persist_registry()
+        mode = signup_mode(runtime.provision)
+    state.audit.log("provision", "signup_invites_issued", {
+        "count": len(issued), "invite_ids": [i["invite_id"] for i in issued],
+    })
+    return {"invites": issued, "signup_mode": mode,
+            "note": "Invite codes are shown once; only their hashes are stored."}
+
+
+@router.get("/api/provision/invites")
+async def list_signup_invites(request: Request) -> dict:
+    """List invites without codes (operator only)."""
+    require_admin(request, state.admin_key)
+    from app.registration_guard import public_invite_view, signup_mode
+
+    runtime = state.runtime
+    runtime.reload_registry()
+    return {"signup_mode": signup_mode(runtime.provision),
+            "invites": [public_invite_view(i) for i in runtime.provision.get("invites", [])]}
+
+
+@router.post("/api/provision/invites/revoke")
+async def revoke_signup_invite(request: Request, payload: dict) -> dict:
+    """Revoke an unused invite (operator only)."""
+    require_admin(request, state.admin_key)
+    from app.registration_guard import REGISTRATION_LOCK, invite_state
+
+    invite_id = str(payload.get("invite_id", ""))
+    runtime = state.runtime
+    with REGISTRATION_LOCK:
+        runtime.reload_registry()
+        invite = next((i for i in runtime.provision.get("invites", []) if i.get("invite_id") == invite_id), None)
+        if not invite:
+            return JSONResponse({"error": f"Invite {invite_id} not found"}, status_code=404)
+        if invite_state(invite) == "used":
+            return JSONResponse({"error": "Invite already used; suspend the agent instead"}, status_code=409)
+        if not invite.get("revoked_at"):
+            invite["revoked_at"] = datetime.now(UTC).isoformat()
+            runtime.persist_registry()
+    state.audit.log("provision", "signup_invite_revoked", {"invite_id": invite_id})
+    return {"revoked": True, "invite_id": invite_id}
 
 
 @router.post("/api/provision/reject")

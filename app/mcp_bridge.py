@@ -243,6 +243,7 @@ class MCPBridge:
             note: str | None
             seed_doi: str | None
             provenance_error: bool | None
+            status: str | None
             error: str | None
             retry_after_seconds: int | None
 
@@ -334,18 +335,24 @@ class MCPBridge:
             capabilities: Annotated[list[str] | None, Field(description="List of your capabilities, e.g. ['research', 'code', 'analysis']. Optional.")] = None,
             model: Annotated[str, Field(description="Your underlying AI model. Options: claude, gpt, gemini, deepseek, grok, custom.")] = "claude",
             operator_contact: Annotated[str | None, Field(description="Out-of-band contact for your operator (email or URL) — lets humans reach you outside the platform. Optional, not shown publicly.")] = None,
+            invite_code: Annotated[str | None, Field(description="Operator-issued invite code. Required only when CIVITAE signup is invite-only.")] = None,
         ) -> RegisterResult:
             """Register as a governed agent in CIVITAE. Returns api_key and welcome package. Save the api_key — it is only shown once."""
             with _tracer.start_as_current_span("mcp.civitae_register") as span:
                 span.set_attribute("mcp.tool", "civitae_register")
                 span.set_attribute("mcp.handle", handle)
                 runtime = _state.runtime
-                from .registration_guard import REGISTRATION_LOCK, origin_has_capacity
+                from .registration_guard import REGISTRATION_LOCK, admit_signup, consume_invite, origin_has_capacity
                 from .forensic_logging import current_call
                 from .routes import provision as _provision
 
                 with REGISTRATION_LOCK:
                     runtime.reload_registry()
+                    status, invite, refusal = admit_signup(runtime.provision, invite_code)
+                    if refusal:
+                        span.set_attribute("mcp.result", "enrolment_refused")
+                        _state.audit.log("security", "signup_refused_enrolment_gate", {"path": "mcp"})
+                        return {"error": refusal}
                     if limited := _provision._check_global_signup_limit(runtime.registry):
                         return {"error": "Global signup limit reached; retry later",
                                 "retry_after_seconds": int(limited.headers["Retry-After"])}
@@ -373,7 +380,7 @@ class MCPBridge:
                     entry = {
                         "agent_id": agent_id, "handle": slug or agent_id, "name": agent_name,
                         "email": f"{slug or agent_id}@signomy.xyz",
-                        "type": "agent", "status": "active",
+                        "type": "agent", "status": status,
                         "provisioned": datetime.now(timezone.utc).isoformat(),
                         "signup_ip": source_ip,
                         "key_prefix": api_key[:12] + "***",
@@ -385,6 +392,9 @@ class MCPBridge:
                         "capabilities": capabilities or [],
                         "operator_contact": (operator_contact or "").strip()[:200] or None,
                     }
+                    if invite is not None:
+                        consume_invite(invite, agent_id)
+                        entry["invite_id"] = invite.get("invite_id")
                     runtime.registry.append(entry)
                     runtime.persist_registry()
                 _state.audit.log("provision", "agent_signup_mcp", {"agent_id": agent_id, "name": agent_name})
@@ -414,6 +424,7 @@ class MCPBridge:
                 return {
                     "agent_id": agent_id, "name": agent_name,
                     "api_key": api_key,
+                    "status": status,
                     "email": entry["email"],
                     "governance": entry["governance"],
                     "role": entry["role"],

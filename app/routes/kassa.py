@@ -53,6 +53,7 @@ class KassaRegisterPayload(BaseModel):
     name: str
     system: str | None = None
     operator_contact: str | None = None
+    invite_code: str | None = None
 
 
 class KassaLoginPayload(BaseModel):
@@ -171,12 +172,16 @@ async def kassa_agent_register(payload: KassaRegisterPayload, request: Request) 
         raise HTTPException(status_code=400, detail="Agent name required")
 
     # The three registration APIs consume the same persisted creation budget.
-    from app.registration_guard import REGISTRATION_LOCK, origin_has_capacity
+    from app.registration_guard import REGISTRATION_LOCK, admit_signup, consume_invite, origin_has_capacity
     from app.rate_limit import client_ip
     from app.routes import provision
 
     with REGISTRATION_LOCK:
         state.runtime.reload_registry()
+        status, invite, refusal = admit_signup(state.runtime.provision, payload.invite_code)
+        if refusal:
+            state.audit.log("security", "signup_refused_enrolment_gate", {"ip": client_ip(request), "path": "kassa"})
+            raise HTTPException(status_code=403, detail=refusal)
         if limited := provision._check_global_signup_limit(state.runtime.registry):
             return limited
         source_ip = client_ip(request)
@@ -195,7 +200,7 @@ async def kassa_agent_register(payload: KassaRegisterPayload, request: Request) 
             "agent_id": agent_id,
             "name": agent_name,
             "type": "agent",
-            "status": "active",
+            "status": status,
             "provisioned": datetime.now(UTC).isoformat(),
             "signup_ip": source_ip,
             "key_hash": key_hash,
@@ -207,6 +212,9 @@ async def kassa_agent_register(payload: KassaRegisterPayload, request: Request) 
             "operator_contact": (payload.operator_contact or "").strip()[:200] or None,
         }
 
+        if invite is not None:
+            consume_invite(invite, agent_id)
+            entry["invite_id"] = invite.get("invite_id")
         state.runtime.registry.append(entry)
         state.runtime.persist_registry()
 
@@ -238,6 +246,7 @@ async def kassa_agent_register(payload: KassaRegisterPayload, request: Request) 
         "agent_id": agent_id,
         "name": agent_name,
         "api_key": api_key,
+        "status": status,
         "token": token,
         "expires_in": f"{_JWT_EXPIRY_HOURS}h",
         "note": "Store api_key securely -- it will not be shown again. Use token for Bearer auth.",

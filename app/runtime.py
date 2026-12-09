@@ -258,7 +258,8 @@ class RuntimeState:
             systems=self.systems,
             loaded_context=self.vault.loaded,
             deploy=self.deploy,
-            provision=self.provision,
+            # Invite records are operator-only (hashes, notes, who used them).
+            provision={k: v for k, v in self.provision.items() if k != "invites"},
             registry=self.public_registry(),
             agents=self.agent_configs,
             config_systems=self.system_configs,
