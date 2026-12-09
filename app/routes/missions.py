@@ -10,6 +10,7 @@ Covers:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import os
@@ -612,13 +613,28 @@ async def _refund_stray_escrows(mission_id: str) -> None:
             await _refund_escrow_remainder(e["escrow_id"])
 
 
+_END_LOCKS: dict[str, "asyncio.Lock"] = {}
+
+
 @router.post("/api/missions/{mission_id}/end")
 async def end_mission(mission_id: str, request: Request, payload: EndMissionPayload | None = None) -> dict:
+    # One end at a time per mission: the settle-once check below reads the stored payouts, so two ends in
+    # flight at once (a double click, a retry) would both see none and both pay.
+    lock = _END_LOCKS.setdefault(mission_id, asyncio.Lock())
+    async with lock:
+        return await _end_mission_locked(mission_id, request, payload)
+
+
+async def _end_mission_locked(mission_id: str, request: Request, payload: EndMissionPayload | None) -> dict:
     missions = _load_missions()
     mission = next((m for m in missions if m["id"] == mission_id), None)
     denied = _mission_gate(request, mission_id, mission)
     if denied is not None:
         return denied
+    if mission.get("payouts"):
+        # A mission settles once. A second end would pay every slot again (operator payout path) and would
+        # overwrite the recorded payouts with an empty list (any caller). Found by the P7 candidate falsifier.
+        return JSONResponse({"error": "Mission already ended and paid", "code": "already_settled"}, status_code=409)
     # ── Economy: process payouts for all filled slots in this mission ──
     payout_amount = payload.payout_per_slot if payload else 0
     # P5 s2: a payout credits treasury balances that cash out to Stripe, so the
