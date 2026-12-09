@@ -407,6 +407,9 @@ async def issue_agent_key(payload: IssueAgentKeyPayload, request: Request) -> di
     new_key = new_agent_api_key()
     agent["key_prefix"] = new_key[:12] + "***"
     agent["key_hash"] = _hash_key(new_key)
+    # Stored metadata lets the legacy-key rotation tool tell this 256-bit key from an old one.
+    agent["key_bits"] = 256
+    agent["key_issued_at"] = datetime.now(UTC).isoformat()
     runtime.persist_registry()
 
     _audit_entry = audit.log("provision", "key_rotated", {

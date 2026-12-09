@@ -349,6 +349,7 @@ def create_app(root: Path | None = None) -> FastAPI:
         "/api/provision/signup",
         "/api/provision/login",
         "/api/provision/heartbeat",
+        "/api/provision/key-rotation/claim",  # self-authenticating (current key or one-time claim code), rate limited
         "/api/slots/fill",
         "/api/slots/leave",
         "/api/work-entry",  # P4 slice 3: authorized in-handler (one principal resolver)
@@ -540,6 +541,7 @@ def create_app(root: Path | None = None) -> FastAPI:
     from .routes.connect import router as connect_router
     from .routes.governance import router as governance_router
     from .routes.operator import router as operator_router
+    from .routes.key_rotation import router as key_rotation_router
     from .routes.forums import router as forums_router
     from .routes.agents import router as agents_router
     from .routes.matcher import router as matcher_router
@@ -563,6 +565,7 @@ def create_app(root: Path | None = None) -> FastAPI:
     app.include_router(connect_router)
     app.include_router(governance_router)
     app.include_router(operator_router)
+    app.include_router(key_rotation_router)
     app.include_router(forums_router)
     app.include_router(agents_router)
     app.include_router(matcher_router)
