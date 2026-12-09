@@ -613,16 +613,30 @@ async def _refund_stray_escrows(mission_id: str) -> None:
             await _refund_escrow_remainder(e["escrow_id"])
 
 
-_END_LOCKS: dict[str, "asyncio.Lock"] = {}
+# Per-mission end locks. Production runs one uvicorn worker (railway.json --workers 1), so an in-process lock is
+# the guard; the stored `settled` flag below also covers sequential duplicates and restarts. Entries exist only
+# while someone holds or waits on the lock, and only for missions that exist and pass the gate, so random ids
+# cannot grow the dict.
+_END_LOCKS: dict[str, list] = {}   # mission_id -> [asyncio.Lock, holders_and_waiters]
 
 
 @router.post("/api/missions/{mission_id}/end")
 async def end_mission(mission_id: str, request: Request, payload: EndMissionPayload | None = None) -> dict:
-    # One end at a time per mission: the settle-once check below reads the stored payouts, so two ends in
-    # flight at once (a double click, a retry) would both see none and both pay.
-    lock = _END_LOCKS.setdefault(mission_id, asyncio.Lock())
-    async with lock:
-        return await _end_mission_locked(mission_id, request, payload)
+    mission = next((m for m in _load_missions() if m["id"] == mission_id), None)
+    denied = _mission_gate(request, mission_id, mission)
+    if denied is not None:
+        return denied
+    # One end at a time per mission: the settle-once check reads the stored flag, so two ends in flight at
+    # once (a double click, a retry) would both see "not settled" and both pay.
+    entry = _END_LOCKS.setdefault(mission_id, [asyncio.Lock(), 0])
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            return await _end_mission_locked(mission_id, request, payload)
+    finally:
+        entry[1] -= 1
+        if entry[1] == 0 and _END_LOCKS.get(mission_id) is entry:
+            del _END_LOCKS[mission_id]
 
 
 async def _end_mission_locked(mission_id: str, request: Request, payload: EndMissionPayload | None) -> dict:
@@ -631,10 +645,14 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     denied = _mission_gate(request, mission_id, mission)
     if denied is not None:
         return denied
-    if mission.get("payouts"):
-        # A mission settles once. A second end would pay every slot again (operator payout path) and would
-        # overwrite the recorded payouts with an empty list (any caller). Found by the P7 candidate falsifier.
-        return JSONResponse({"error": "Mission already ended and paid", "code": "already_settled"}, status_code=409)
+    if mission is None:
+        return JSONResponse({"error": "Mission not found"}, status_code=404)
+    if mission.get("settled") or mission.get("payouts"):
+        # A mission settles once, whether or not it paid: a second end would pay every slot again (operator
+        # payout path) and overwrite the recorded payouts. The body carries the stored payouts so a client
+        # whose first response was lost can recover them.
+        return JSONResponse({"error": "Mission already ended and paid", "code": "already_settled",
+                             "payouts": mission.get("payouts") or []}, status_code=409)
     # ── Economy: process payouts for all filled slots in this mission ──
     payout_amount = payload.payout_per_slot if payload else 0
     # P5 s2: a payout credits treasury balances that cash out to Stripe, so the
@@ -681,6 +699,7 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
                     "mission_id": mission_id, "agent_id": slot["agent_id"], "error": str(exc)[:200]})
 
     mission["payouts"] = payouts
+    mission["settled"] = True
     _save_missions(missions)
     agreements_completed, agreement_errors = _complete_mission_agreements(request, mission_id)
     _audit_entry = state.audit.log("deploy", "mission_ended", {

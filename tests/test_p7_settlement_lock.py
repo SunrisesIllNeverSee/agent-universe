@@ -3,7 +3,17 @@ from app.deps import state
 from tests.test_p4_entry_api import _agent
 from tests.test_p4_slot_binding import _fill, _mk_slot
 
+import pytest
+
 ADMIN = {"X-Admin-Key": "test-admin-key-12345"}
+
+
+@pytest.fixture(autouse=True)
+def _clean_end_locks():
+    from app.routes import missions as missions_mod
+    missions_mod._END_LOCKS.clear()
+    yield
+    missions_mod._END_LOCKS.clear()
 
 
 def test_a_mission_settles_once(client):
@@ -26,12 +36,37 @@ def test_a_mission_settles_once(client):
     assert kept["payouts"], "the payout record survives a second end"
 
 
-def test_a_mission_ended_without_payout_can_still_be_ended_again(client):
-    """The settle-once rule keys on a recorded payout, so an unpaid mission keeps its old behaviour."""
+def test_a_zero_payout_end_settles_too(client):
+    """An end with no payout still settles: a later paying end must not pay (the flag is explicit, not inferred)."""
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 0}).status_code == 200
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
+    assert state.economy.treasury.balance(entrant["id"]) == before
+
+
+def test_retry_409_carries_the_stored_payouts(client):
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).json()
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert again.status_code == 409 and again.json()["payouts"] == first["payouts"] and first["payouts"]
+
+
+def test_end_locks_do_not_grow(client):
+    from app.routes import missions as missions_mod
+    for i in range(5):
+        client.post(f"/api/missions/no-such-mission-{i}/end", headers=ADMIN, json={})
     poster = _agent(client)
-    m = client.post("/api/missions", json={"label": "unpaid"}, headers=poster["h"]).json()
+    m = client.post("/api/missions", json={"label": "x"}, headers=poster["h"]).json()
     assert client.post(f"/api/missions/{m['id']}/end", headers=poster["h"], json={}).status_code == 200
-    assert client.post(f"/api/missions/{m['id']}/end", headers=poster["h"], json={}).status_code == 200
+    assert missions_mod._END_LOCKS == {}
 
 
 def test_two_ends_in_flight_pay_once(app, client, monkeypatch):

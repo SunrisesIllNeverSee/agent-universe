@@ -68,7 +68,7 @@ MAX_FREEFORM_JSON_CHARS = 16_000
 
 def _bounded(v: Any, field: str) -> Any:
     import json as _json
-    if v is not None and len(_json.dumps(v, default=str)) > MAX_FREEFORM_JSON_CHARS:
+    if v is not None and len(_json.dumps(v, default=str, ensure_ascii=False)) > MAX_FREEFORM_JSON_CHARS:
         from pydantic_core import PydanticCustomError
         raise PydanticCustomError("freeform_too_large", "{field} is too large (limit {limit} characters as JSON)",
                                   {"field": field, "limit": MAX_FREEFORM_JSON_CHARS})
@@ -92,6 +92,14 @@ class FileEntryPayload(BaseModel):
     class_version: int | None = None
     principal_types: dict[str, str] | None = None
 
+    @field_validator("delivery_evidence_class")
+    @classmethod
+    def _evidence_class_is_short(cls, v):
+        if isinstance(v, str) and len(v) > 40:
+            from pydantic_core import PydanticCustomError
+            raise PydanticCustomError("too_long", "delivery_evidence_class is too long (limit 40 characters)")
+        return v
+
     @field_validator("terms", "objects", "acceptance_payload", "principal_types")
     @classmethod
     def _freeform_is_bounded(cls, v, info):
@@ -99,10 +107,10 @@ class FileEntryPayload(BaseModel):
 
 
 class ForceAssignPayload(BaseModel):
-    opportunity_ref: str
-    agent_id: str
+    opportunity_ref: str = Field(max_length=200)
+    agent_id: str = Field(max_length=200)
     reason: str = Field(min_length=1, max_length=2000)   # the operator names why (recovery, direct hire)
-    idempotency_key: str | None = None
+    idempotency_key: str | None = Field(default=None, max_length=200)
 
 
 class ActionPayload(BaseModel):

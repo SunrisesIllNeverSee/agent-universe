@@ -16,6 +16,7 @@ Extracted from server.py create_app() monolith.  Covers:
 """
 from __future__ import annotations
 
+import re
 import asyncio
 import hashlib
 import logging
@@ -1026,6 +1027,15 @@ async def submit_kassa_post(request: Request) -> dict:
         poster_agent_id = _principal.agent_id
         _check_rate_limit(request, "kassa_posts", max_hits=5)
     payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="JSON object required")
+    # Free-text fields must be strings and within bounds before anything calls .strip()/len() on them
+    # (a number or list used to raise 500; a 1 MB title was accepted and silently truncated).
+    for _f, _max in (("tab", 40), ("title", 300), ("tag", 200), ("body", 20_000), ("urgency", 20),
+                     ("from_name", 200), ("from_email", 254)):
+        _v = payload.get(_f)
+        if _v is not None and (not isinstance(_v, str) or len(_v) > _max):
+            raise HTTPException(status_code=400, detail=f"{_f} must be a string of at most {_max} characters")
     tab = (payload.get("tab") or "").strip()
     title = sanitize_name((payload.get("title") or "").strip())
     tag = sanitize_name((payload.get("tag") or "").strip(), max_length=60)
@@ -1038,7 +1048,7 @@ async def submit_kassa_post(request: Request) -> dict:
         raise HTTPException(status_code=400, detail="tab, title, body, from_name, from_email required")
     # Bounded input (T17 falsifier: a 2 MB body, a 5000-character tab and an address with no @ were all queued).
     if len(tab) > 40 or len(body) > 20_000 or len(urgency) > 20 or len(str(reward or "")) > 100 \
-            or len(from_email) > 254 or "@" not in from_email:
+            or len(from_email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+", from_email):
         raise HTTPException(status_code=400, detail="tab (40), body (20000), urgency, reward or from_email is out of range")
     # G2 option D: optional poster-declared answer window, validated and clamped (12-168 h).
     from app.workentry_store import clamp_answer_window
