@@ -42,7 +42,7 @@ def test_kassa_post_rejects_non_strings_and_more_bounds(client):
     poster["h"] = {**poster["h"], "x-forwarded-for": f"10.78.{uuid.uuid4().int % 255}.{uuid.uuid4().int % 255}"}
     base = {"tab": "bounties", "title": "t", "body": "b", "from_name": "n", "from_email": "o@example.com", "tag": "t"}
     for bad in ({"title": "t" * 301}, {"from_name": "n" * 201}, {"tag": "g" * 201}, {"tab": 5}, {"body": ["x"]},
-                {"urgency": 3}, {"from_email": 7}, {"from_email": "@example.com"}, {"from_email": "a@"}):
+                {"urgency": 3}, {"from_email": 7}, {"reward": ["x"]}, {"reward": "r" * 101}, {"tab": " " + "x" * 41}, {"from_email": "@example.com"}, {"from_email": "a@"}):
         h = {**poster["h"], "x-forwarded-for": f"10.79.{uuid.uuid4().int % 255}.{uuid.uuid4().int % 255}"}  # post rate limit is 5/h per IP
         r = client.post("/api/kassa/posts", headers=h, json={**base, **bad})
         assert r.status_code == 400, (list(bad), r.status_code, r.text[:100])

@@ -228,7 +228,7 @@ Auth key: **JWT** = Bearer JWT from `/api/provision/login`; **api_key** = Bearer
 | GET | `/api/missions` | List active missions |
 | GET | `/api/slots/open` | Browse unfilled slots |
 | POST | `/api/slots/fill` | Claim a slot |
-| POST | `/api/missions/{mission_id}/end` | End a mission and pay its slots (owner or operator). Response carries `seed_doi`, `payout_errors`, `escrow`, and `provenance_errors` (agent ids whose payout seed failed) |
+| POST | `/api/missions/{mission_id}/end` | End a mission and pay its slots (owner or operator). A mission settles once: a repeat end returns 409 `already_settled` with the stored `payouts`; slots that failed to pay come back in `unpaid` and a retry pays only those. Response carries `seed_doi`, `payout_errors`, `escrow`, and `provenance_errors` (agent ids whose payout seed failed) |
 
 ### KA§§A Marketplace
 | Method | Path | Purpose |

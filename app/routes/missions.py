@@ -559,8 +559,52 @@ def _escrow_payees(mission_id: str, poster_id: str) -> list[str]:
             for a in ags if _worker_has_claim(mission_id, poster_id, [a])]
 
 
+class _PayTracker:
+    """Per-slot settlement record, persisted under the mission end lock.
+
+    The treasury credit call takes no idempotency key and spans several ledger writes, so a repeat credit
+    cannot be deduplicated there. Instead a slot is marked ``paying`` and saved BEFORE its credit, and
+    ``paid`` right after. A retry skips ``paid`` slots, retries ``failed`` ones (the credit raised), and never
+    pays a slot left ``paying`` (a crash between credit and save: the money may have moved), reporting it for
+    manual reconciliation instead.
+    """
+
+    def __init__(self, missions: list[dict], mission: dict) -> None:
+        self.missions, self.mission = missions, mission
+        self.slots: dict[str, dict] = mission.setdefault("slot_payments", {})
+        self.unpaid: list[dict] = []
+
+    def _save(self) -> None:
+        _save_missions(self.missions)
+
+    def begin(self, key: str, agent_id: str) -> bool:
+        cur = (self.slots.get(key) or {}).get("state")
+        if cur == "paid":
+            return False
+        if cur == "paying":
+            self.note_unpaid(key, agent_id, "paying", "an earlier end crashed mid-payment; reconcile before paying")
+            return False
+        self.slots[key] = {"state": "paying", "agent_id": agent_id}
+        self._save()
+        return True
+
+    def paid(self, key: str) -> None:
+        self.slots[key]["state"] = "paid"
+        self.slots[key].pop("error", None)
+        self.mission["payouts"] = self.mission.get("payouts") or []
+        self._save()
+
+    def failed(self, key: str, agent_id: str, error: str) -> None:
+        self.slots[key] = {"state": "failed", "agent_id": agent_id, "error": error}
+        self.note_unpaid(key, agent_id, "failed", error)
+        self._save()
+
+    def note_unpaid(self, key: str, agent_id: str | None, st: str, error: str) -> None:
+        self.unpaid.append({"slot": key, "agent_id": agent_id, "state": st, "error": error})
+
+
 async def _settle_escrow(mission_id: str, escrow: dict, per_slot: float, payload, payouts: list,
-                         errors: list) -> dict:
+                         errors: list, track: "_PayTracker | None" = None) -> dict:
     """Mission end with a live escrow: pay each entrant from it, refund the rest.
 
     ``per_slot`` is the operator's claim when given; otherwise the held funds are
@@ -572,6 +616,8 @@ async def _settle_escrow(mission_id: str, escrow: dict, per_slot: float, payload
     eid = escrow["escrow_id"]
     if escrow["state"] == "disputed":
         errors.append({"escrow_id": eid, "error": "escrow is disputed: funds frozen", "code": "disputed"})
+        if track is not None:
+            track.note_unpaid(f"escrow:{eid}", None, "disputed", "escrow is disputed: funds frozen")
         return {"escrow_id": eid, "state": "disputed", "refunded": 0.0}
     payees = _escrow_payees(mission_id, escrow["poster_id"])
     # one even share, floored to 4dp so the total never exceeds what is held; the dust stays behind
@@ -580,16 +626,25 @@ async def _settle_escrow(mission_id: str, escrow: dict, per_slot: float, payload
         share = per_slot if per_slot > 0 else even
         if share <= 0:
             break
+        key = f"escrow:{agent_id}"
+        if track is not None and not track.begin(key, agent_id):
+            continue
         try:
             result = await release_to(eid, agent_id, share, source="mission_end",
                                       originator_id=payload.originator_id if payload else "")
             payouts.append(result)
+            if track is not None:
+                track.paid(key)
         except EscrowError as exc:
             errors.append({"agent_id": agent_id, "escrow_id": eid, "error": exc.message, "code": exc.code})
+            if track is not None:
+                track.failed(key, agent_id, exc.message)
         except Exception as exc:  # noqa: BLE001 - loud, never aborts the mission end
             errors.append({"agent_id": agent_id, "escrow_id": eid, "error": str(exc)[:200]})
             state.audit.log("economy", "payout_failed", {
                 "mission_id": mission_id, "agent_id": agent_id, "escrow_id": eid, "error": str(exc)[:200]})
+            if track is not None:
+                track.failed(key, agent_id, str(exc)[:200])
     refunded = await _refund_escrow_remainder(eid)
     return {"escrow_id": eid, "state": state.escrow.get(eid)["state"], "refunded": refunded}
 
@@ -647,12 +702,13 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         return denied
     if mission is None:
         return JSONResponse({"error": "Mission not found"}, status_code=404)
-    if mission.get("settled") or mission.get("payouts"):
+    if mission.get("settled") or (mission.get("payouts") and "slot_payments" not in mission):
         # A mission settles once, whether or not it paid: a second end would pay every slot again (operator
         # payout path) and overwrite the recorded payouts. The body carries the stored payouts so a client
         # whose first response was lost can recover them.
         return JSONResponse({"error": "Mission already ended and paid", "code": "already_settled",
-                             "payouts": mission.get("payouts") or []}, status_code=409)
+                             "payouts": mission.get("payouts") or [],
+                             "unpaid": mission.get("unpaid") or []}, status_code=409)
     # ── Economy: process payouts for all filled slots in this mission ──
     payout_amount = payload.payout_per_slot if payload else 0
     # P5 s2: a payout credits treasury balances that cash out to Stripe, so the
@@ -668,20 +724,28 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         # (or anyone) for it. The originator of a mission is its recorded owner.
         payload.originator_id = mission.get("owner_agent_id") or ""
     mission["status"] = "completed"
-    mission["ended_at"] = datetime.now(UTC).isoformat()
-    payouts = []
+    mission.setdefault("ended_at", datetime.now(UTC).isoformat())
+    # Retry after a partial end: payouts already made stay; only unpaid slots are attempted.
+    payouts = mission.get("payouts") or []
+    mission["payouts"] = payouts
     payout_errors = []
     escrow_info = None
+    track = _PayTracker(missions, mission)
     escrow = state.escrow.active_for_mission(mission_id)
     if escrow is not None:
         # P5: funds are held for this mission, so payouts come from the escrow
         # (bounded by it) and the remainder returns to the poster.
-        escrow_info = await _settle_escrow(mission_id, escrow, payout_amount, payload, payouts, payout_errors)
+        mission["pay_source"] = "escrow"
+        escrow_info = await _settle_escrow(mission_id, escrow, payout_amount, payload, payouts, payout_errors, track)
         await _refund_stray_escrows(mission_id)
-    elif payout_amount > 0:
+    elif payout_amount > 0 and mission.get("pay_source") != "escrow":
+        # (a mission paid from escrow never falls back to the treasury on a retry: the escrow is already spent)
         all_slots = _load_slots()
         filled = [s for s in all_slots if s["mission_id"] == mission_id and s["status"] == "filled" and s.get("agent_id")]
         for slot in filled:
+            key = slot.get("id") or slot["agent_id"]
+            if not track.begin(key, slot["agent_id"]):
+                continue
             try:
                 result = state.economy.process_mission_payout(
                     agent_id=slot["agent_id"],
@@ -690,18 +754,28 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
                     mission_id=mission_id,
                     originator_id=payload.originator_id if payload else "",
                 )
-                result["seed"] = await _payout_seed(result, source="mission_end")
-                anchor_payout(result, source="mission_end", seed_doi=result["seed"].get("doi"))
-                payouts.append(result)
             except Exception as exc:
                 payout_errors.append({"agent_id": slot["agent_id"], "error": str(exc)[:200]})
+                track.failed(key, slot["agent_id"], str(exc)[:200])
                 state.audit.log("economy", "payout_failed", {
                     "mission_id": mission_id, "agent_id": slot["agent_id"], "error": str(exc)[:200]})
+                continue
+            # The credit has landed: record it before any best-effort provenance step can raise.
+            payouts.append(result)
+            track.paid(key)
+            try:
+                result["seed"] = await _payout_seed(result, source="mission_end")
+                anchor_payout(result, source="mission_end", seed_doi=result["seed"].get("doi"))
+            except Exception as exc:  # noqa: BLE001 - provenance is best effort once the money moved
+                payout_errors.append({"agent_id": slot["agent_id"], "error": f"provenance: {str(exc)[:180]}"})
+            _save_missions(missions)
 
-    mission["payouts"] = payouts
-    mission["settled"] = True
+    unpaid = track.unpaid
+    mission["settled"] = not unpaid
+    mission["unpaid"] = unpaid
     _save_missions(missions)
-    agreements_completed, agreement_errors = _complete_mission_agreements(request, mission_id)
+    # Agreements close only when every slot is paid; a retry that finishes the payments closes them.
+    agreements_completed, agreement_errors = ([], []) if unpaid else _complete_mission_agreements(request, mission_id)
     _audit_entry = state.audit.log("deploy", "mission_ended", {
         "mission_id": mission_id,
         "slots_paid": len(payouts),
@@ -710,7 +784,7 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     await state.emit("audit_event", _audit_entry.model_dump(mode="json"))
     await state.emit("mission_ended", {"mission_id": mission_id, "payouts": len(payouts)})
     seed_doi = None
-    seed_doi = await create_seed_loud(
+    seed_doi = None if unpaid else await create_seed_loud(
         state.audit, "mission_ended",
         source_type="mission_ended",
         source_id=mission_id,
@@ -722,7 +796,7 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     _tag_span(action="end", mission_id=mission_id,
               slots_paid=len(payouts), payout_per_slot=payout_amount)
     return {**mission, "seed_doi": seed_doi, "agreements_completed": agreements_completed,
-            "agreement_errors": agreement_errors, "payout_errors": payout_errors, "escrow": escrow_info,
+            "agreement_errors": agreement_errors, "payout_errors": payout_errors, "unpaid": unpaid, "escrow": escrow_info,
             "provenance_errors": [p["agent_id"] for p in payouts if not (p.get("seed") or {}).get("doi")]}
 
 
