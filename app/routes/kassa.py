@@ -1036,6 +1036,10 @@ async def submit_kassa_post(request: Request) -> dict:
     from_email = (payload.get("from_email") or "").strip()
     if not tab or not title or not body or not from_name or not from_email:
         raise HTTPException(status_code=400, detail="tab, title, body, from_name, from_email required")
+    # Bounded input (T17 falsifier: a 2 MB body, a 5000-character tab and an address with no @ were all queued).
+    if len(tab) > 40 or len(body) > 20_000 or len(urgency) > 20 or len(str(reward or "")) > 100 \
+            or len(from_email) > 254 or "@" not in from_email:
+        raise HTTPException(status_code=400, detail="tab (40), body (20000), urgency, reward or from_email is out of range")
     # G2 option D: optional poster-declared answer window, validated and clamped (12-168 h).
     from app.workentry_store import clamp_answer_window
     try:
