@@ -142,6 +142,7 @@ def test_a_slot_left_paying_by_a_crash_is_reported_not_paid(client):
     m = next(x for x in ms if x["id"] == mid)
     slot_a = next(s for s in client.get("/api/slots").json()["slots"] if s.get("agent_id") == a["id"])
     m["status"] = "completed"
+    m["settle_amount"], m["pay_source"] = 100, "treasury"
     m["slot_payments"] = {slot_a["id"]: {"state": "paying", "agent_id": a["id"]}}
     _save_missions(ms)
     bal_a = state.economy.treasury.balance(a["id"])
@@ -163,3 +164,62 @@ def test_a_provenance_failure_after_the_credit_still_records_the_payment(client,
     r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
     assert r.status_code == 200 and r.json()["settled"] and len(r.json()["payouts"]) == 2
     assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).status_code == 409
+
+
+def test_failed_escrow_slot_keeps_its_share_and_a_retry_pays_it(client, monkeypatch):
+    from app.routes import missions as missions_mod
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    real = missions_mod.release_to
+    calls = []
+
+    async def flaky(*a, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("release hiccup")
+        return await real(*a, **kw)
+    monkeypatch.setattr(missions_mod, "release_to", flaky)
+    before_poster = state.economy.treasury.balance(poster["id"])
+    before = state.economy.treasury.balance(entrant["id"])
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40}).json()
+    assert not first["settled"] and [u["state"] for u in first["unpaid"]] == ["failed"]
+    assert first["escrow"]["refunded"] == 0.0 and state.escrow.get(esc["escrow_id"])["remaining"] == 100
+    assert state.economy.treasury.balance(poster["id"]) == before_poster, "nothing refunded while a slot is unpaid"
+    retry = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={}).json()   # {} reuses the stored 40
+    assert retry["settled"] and retry["unpaid"] == [] and len(retry["payouts"]) == 1
+    assert state.economy.treasury.balance(entrant["id"]) > before
+    assert retry["escrow"]["refunded"] > 0
+
+
+def test_a_stored_failed_slot_stays_unpaid_when_no_escrow_is_active(client):
+    poster, a, b = _two_slot_mission(client)[0], None, None
+    from app.routes.missions import _load_missions, _save_missions
+    ms = _load_missions()
+    m = next(x for x in ms if x["id"] == poster)
+    m["settle_amount"], m["pay_source"] = 50, "escrow"
+    m["slot_payments"] = {"escrow:ghost": {"state": "failed", "agent_id": "ghost", "error": "x"}}
+    _save_missions(ms)
+    r = client.post(f"/api/missions/{poster}/end", headers=ADMIN, json={}).json()
+    assert not r["settled"] and r["unpaid"][0]["slot"] == "escrow:ghost"
+
+
+def test_retry_reuses_the_stored_amount_and_refuses_a_different_one(client, monkeypatch):
+    mid, a, b = _two_slot_mission(client)
+    real = state.economy.process_mission_payout
+
+    def flaky(*args, **kw):
+        if kw["agent_id"] == b["id"] and not getattr(flaky, "done", False):
+            flaky.done = True
+            raise RuntimeError("hiccup")
+        return real(*args, **kw)
+    monkeypatch.setattr(state.economy, "process_mission_payout", flaky)
+    assert not client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).json()["settled"]
+    diff = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 7})
+    assert diff.status_code == 409 and diff.json()["code"] == "payout_mismatch"
+    bal = state.economy.treasury.balance(b["id"])
+    ok = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={}).json()     # empty retry pays the stored 100
+    assert ok["settled"] and state.economy.treasury.balance(b["id"]) > bal
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={})
+    assert again.status_code == 409 and "provenance_errors" in again.json()

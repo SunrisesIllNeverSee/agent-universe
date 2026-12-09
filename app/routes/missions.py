@@ -566,7 +566,9 @@ class _PayTracker:
     cannot be deduplicated there. Instead a slot is marked ``paying`` and saved BEFORE its credit, and
     ``paid`` right after. A retry skips ``paid`` slots, retries ``failed`` ones (the credit raised), and never
     pays a slot left ``paying`` (a crash between credit and save: the money may have moved), reporting it for
-    manual reconciliation instead.
+    manual reconciliation instead. (No operator route exists yet to resolve a ``paying`` slot: today an operator
+    checks the treasury ledger for a ``mission_payout`` transaction for that agent and mission, then edits the
+    slot's state in the missions store to ``paid`` or ``failed``.)
     """
 
     def __init__(self, missions: list[dict], mission: dict) -> None:
@@ -645,6 +647,10 @@ async def _settle_escrow(mission_id: str, escrow: dict, per_slot: float, payload
                 "mission_id": mission_id, "agent_id": agent_id, "escrow_id": eid, "error": str(exc)[:200]})
             if track is not None:
                 track.failed(key, agent_id, str(exc)[:200])
+    if track is not None and track.unpaid:
+        # A slot is unpaid: its share is still in the escrow. Refunding now would hand it back to the poster and
+        # a retry would then find nothing to pay from. The remainder is refunded once every slot is paid.
+        return {"escrow_id": eid, "state": state.escrow.get(eid)["state"], "refunded": 0.0, "refund_deferred": True}
     refunded = await _refund_escrow_remainder(eid)
     return {"escrow_id": eid, "state": state.escrow.get(eid)["state"], "refunded": refunded}
 
@@ -708,14 +714,34 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         # whose first response was lost can recover them.
         return JSONResponse({"error": "Mission already ended and paid", "code": "already_settled",
                              "payouts": mission.get("payouts") or [],
-                             "unpaid": mission.get("unpaid") or []}, status_code=409)
+                             "unpaid": mission.get("unpaid") or [],
+                             "provenance_errors": [p["agent_id"] for p in mission.get("payouts") or []
+                                                   if not (p.get("seed") or {}).get("doi")]}, status_code=409)
     # ── Economy: process payouts for all filled slots in this mission ──
     payout_amount = payload.payout_per_slot if payload else 0
+    # A retry after a partial end reuses the amount stored by the first end, so it cannot pay failed slots a
+    # different sum or settle them at 0. An explicit, different amount is refused.
+    is_retry = "slot_payments" in mission
+    changed = False
+    if is_retry:
+        stored = mission.get("settle_amount", 0)
+        explicit = payload is not None and "payout_per_slot" in payload.model_fields_set
+        changed = explicit and payout_amount != stored
+        any_paid = any(v.get("state") == "paid" for v in mission["slot_payments"].values())
+        if changed and any_paid:
+            return JSONResponse({"error": "A retry must use the payout amount of the first end",
+                                 "code": "payout_mismatch", "stored_payout_per_slot": stored}, status_code=409)
+        # Nothing was paid yet (for example the first amount exceeded the escrow): the operator may correct it,
+        # otherwise the held funds could never be released or refunded.
+        if not changed:
+            payout_amount = stored
+        else:
+            mission["settle_amount"] = payout_amount
     # P5 s2: a payout credits treasury balances that cash out to Stripe, so the
     # amount is an operator claim (same rule as task payouts). An owner agent
     # may still end its mission; it may not name a payout.
     # Hotfix a84eb32 rule kept: only the operator (admin key) may name a payout.
-    if payout_amount and not admin_key_matches(request, state.admin_key):
+    if payout_amount and (not is_retry or changed) and not admin_key_matches(request, state.admin_key):
         return JSONResponse({"error": "Only an operator may set a mission payout"}, status_code=403)
     if payout_amount < 0 or payout_amount > MAX_SLOT_PAYOUT:
         return JSONResponse({"error": f"payout_per_slot must be between 0 and {MAX_SLOT_PAYOUT:,.0f}"}, status_code=400)
@@ -731,14 +757,19 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     payout_errors = []
     escrow_info = None
     track = _PayTracker(missions, mission)
-    escrow = state.escrow.active_for_mission(mission_id)
+    if not is_retry:
+        mission["settle_amount"] = payout_amount
+    source = mission.get("pay_source")
+    escrow = state.escrow.active_for_mission(mission_id) if source in (None, "escrow") else None
+    if source is None:
+        mission["pay_source"] = "escrow" if escrow is not None else "treasury"
     if escrow is not None:
         # P5: funds are held for this mission, so payouts come from the escrow
         # (bounded by it) and the remainder returns to the poster.
-        mission["pay_source"] = "escrow"
         escrow_info = await _settle_escrow(mission_id, escrow, payout_amount, payload, payouts, payout_errors, track)
-        await _refund_stray_escrows(mission_id)
-    elif payout_amount > 0 and mission.get("pay_source") != "escrow":
+        if not track.unpaid:
+            await _refund_stray_escrows(mission_id)
+    elif payout_amount > 0 and mission.get("pay_source") == "treasury":
         # (a mission paid from escrow never falls back to the treasury on a retry: the escrow is already spent)
         all_slots = _load_slots()
         filled = [s for s in all_slots if s["mission_id"] == mission_id and s["status"] == "filled" and s.get("agent_id")]
@@ -770,6 +801,12 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
                 payout_errors.append({"agent_id": slot["agent_id"], "error": f"provenance: {str(exc)[:180]}"})
             _save_missions(missions)
 
+    # A slot stored as failed or paying stays unpaid even when nothing was attempted this time (for example the
+    # escrow that funded it is gone): it is never silently dropped.
+    listed = {u["slot"] for u in track.unpaid}
+    for k, v in track.slots.items():
+        if v.get("state") != "paid" and k not in listed:
+            track.note_unpaid(k, v.get("agent_id"), v.get("state", "failed"), v.get("error") or "not paid")
     unpaid = track.unpaid
     mission["settled"] = not unpaid
     mission["unpaid"] = unpaid

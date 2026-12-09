@@ -1031,8 +1031,8 @@ async def submit_kassa_post(request: Request) -> dict:
         raise HTTPException(status_code=400, detail="JSON object required")
     # Free-text fields must be strings (a number or list used to raise 500) and are measured after strip
     # (a 1 MB title was accepted and silently truncated; a 2 MB body and an address with no @ were queued).
-    for _f, _max in (("tab", 40), ("title", 300), ("tag", 200), ("body", 20_000), ("urgency", 20),
-                     ("from_name", 200), ("from_email", 254)):
+    for _f, _max in (("tab", 40), ("title", 300), ("tag", 60), ("body", 20_000), ("urgency", 20),
+                     ("from_name", 80), ("from_email", 254)):
         _v = payload.get(_f)
         if _v is not None and (not isinstance(_v, str) or len(_v.strip()) > _max):
             raise HTTPException(status_code=400, detail=f"{_f} must be a string of at most {_max} characters")
