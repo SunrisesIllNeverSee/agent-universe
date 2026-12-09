@@ -36,6 +36,7 @@ class Call:
     client_test_run_id: str | None = None
     client_test_suite: str | None = None
     ua_fingerprint: str | None = None
+    client_family: str = "unknown"
 
 
 current_call: ContextVar[Call | None] = ContextVar("forensic_call", default=None)
@@ -80,7 +81,8 @@ class _PrivateRotatingFile(RotatingFileHandler):
 
 
 class CallSink:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, analytics=None):
+        self.analytics = analytics
         self.logger = logging.Logger("civitae.forensics", logging.INFO)
         formatter = logging.Formatter("%(message)s")
         for handler in (logging.StreamHandler(sys.stdout), _PrivateRotatingFile(
@@ -91,6 +93,11 @@ class CallSink:
 
     def __call__(self, event: dict) -> None:
         self.logger.info(json.dumps(event, separators=(",", ":"), sort_keys=True))
+        if self.analytics is not None:
+            try:
+                self.analytics.submit(event)
+            except Exception:
+                logging.getLogger("civitae.mcp_analytics").warning("mcp_analytics_projection_failed")
 
 
 def emit(call: Call, *, transport: str, outcome: str, started: float, **fields) -> None:
@@ -104,6 +111,7 @@ def emit(call: Call, *, transport: str, outcome: str, started: float, **fields) 
         "client_test_run_id": call.client_test_run_id,
         "client_test_suite": call.client_test_suite,
         "user_agent_fingerprint": call.ua_fingerprint,
+        "client_family": call.client_family,
         "auth_checks": list(call.auth_checks),
         "duration_ms": round((time.monotonic() - started) * 1000, 2),
         "audit_event_ids": list(call.audit_event_ids), "resource_ids": list(call.resource_ids),
@@ -134,10 +142,11 @@ class ForensicMiddleware:
         run_id = run_id if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", run_id) else None
         suite = suite if re.fullmatch(r"[A-Za-z0-9_-]{4,64}", suite) else None
         ua = request.headers.get("user-agent", "")
+        from .mcp_analytics import client_family
         ua_fp = hashlib.sha256(ua.encode("utf-8")).hexdigest()[:16] if ua else None
         call = Call(self.sink, uuid.uuid4().hex, client_ip(request), edge_id,
                     client_test_run_id=run_id, client_test_suite=suite,
-                    ua_fingerprint=ua_fp)
+                    ua_fingerprint=ua_fp, client_family=client_family(ua))
         if any(request.headers.get(h) for h in ("authorization", "x-admin-key", "x-api-key", "x-magic-token")):
             call.auth_kind, call.auth_result = "supplied", "not_evaluated"
         token = current_call.set(call)
@@ -181,7 +190,7 @@ class ForensicMiddleware:
                         rpc = json.loads(body)
                         method = rpc.get("method") if isinstance(rpc, dict) else None
                         if isinstance(method, str) and method in {"initialize", "notifications/initialized", "ping", "tools/list", "tools/call",
-                                      "resources/list", "resources/read", "resources/templates/list", "prompts/list", "prompts/get"}:
+                                      "resources/list", "resources/read", "resources/templates/list", "prompts/list", "prompts/get", "server/discover"}:
                             rpc_method = method
                     except (ValueError, UnicodeDecodeError, RecursionError):
                         pass
@@ -203,7 +212,7 @@ def audited_fastmcp(base):
                         parent.auth_kind, parent.auth_result, parent.principal_id,
                         client_test_run_id=parent.client_test_run_id,
                         client_test_suite=parent.client_test_suite,
-                        ua_fingerprint=parent.ua_fingerprint)
+                        ua_fingerprint=parent.ua_fingerprint, client_family=parent.client_family)
             token = current_call.set(call)
             started, outcome = time.monotonic(), "exception"
             known = False

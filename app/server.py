@@ -191,6 +191,8 @@ def create_app(root: Path | None = None) -> FastAPI:
     # ── FastAPI app with combined lifespan (MCP session manager + backdate) ──
     from contextlib import asynccontextmanager
 
+    mcp_analytics = None
+
     @asynccontextmanager
     async def _lifespan(app):
         # Capture the app event loop so synchronous MCP tool calls (which run
@@ -239,6 +241,8 @@ def create_app(root: Path | None = None) -> FastAPI:
                         await sweep_task
                     except (asyncio.CancelledError, Exception):
                         pass
+                if mcp_analytics is not None:
+                    await asyncio.to_thread(mcp_analytics.close)
 
     app = FastAPI(title="COMMAND Runtime", version="0.1.0", lifespan=_lifespan)
 
@@ -612,7 +616,9 @@ def create_app(root: Path | None = None) -> FastAPI:
     # Outermost ASGI scope also covers middleware rejections and mounted MCP.
     if os.environ.get("CIVITAE_FORENSIC_LOGGING", "1" if _ON_RAILWAY else "0") == "1":
         from .forensic_logging import CallSink, ForensicMiddleware
-        app.add_middleware(ForensicMiddleware, router=app.router, sink=CallSink(data_dir))
+        from .mcp_analytics import McpAnalytics
+        mcp_analytics = McpAnalytics.from_env()
+        app.add_middleware(ForensicMiddleware, router=app.router, sink=CallSink(data_dir, mcp_analytics))
 
     return app
 
