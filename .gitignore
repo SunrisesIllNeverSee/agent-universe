@@ -77,4 +77,4 @@ Devins_Plans/state/.role-*
 Devins_Plans/
 
 # Local archives: scripts/backup_live_data.sh writes live Railway data here; release freezes. Never commit.
-_archive/
+/_archive/
