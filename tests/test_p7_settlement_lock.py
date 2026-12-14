@@ -194,3 +194,23 @@ def test_failed_escrow_share_keeps_the_funds_held_and_is_not_retried(client, mon
     again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
     assert again.status_code == 409 and again.json()["code"] == "already_settled"
     assert state.escrow.get(esc["escrow_id"])["remaining"] == 100, "the second end does not touch the escrow"
+
+
+def test_an_error_outside_the_payout_handlers_finalises_for_reconciliation(client, monkeypatch):
+    """A raise after the marker is saved (here the escrow refund) must not leave the mission stuck at 'paying'."""
+    from app.routes import missions as missions_mod
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+
+    async def refund_down(*a, **kw):
+        raise RuntimeError("store write failed")
+    monkeypatch.setattr(missions_mod, "_refund_escrow_remainder", refund_down)
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["settlement"] == "needs_reconciliation" and len(body["payouts"]) == 1
+    assert "settlement aborted" in body["unpaid"][0]["error"]
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"

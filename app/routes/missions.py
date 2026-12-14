@@ -708,41 +708,48 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     payout_errors: list = []
     unpaid: list = []
     escrow_info = None
-    escrow = state.escrow.active_for_mission(mission_id)
-    if escrow is not None:
-        # P5: funds are held for this mission, so payouts come from the escrow
-        # (bounded by it) and the remainder returns to the poster.
-        escrow_info = await _settle_escrow(mission_id, escrow, payout_amount, payload, payouts, payout_errors, unpaid)
-        if not unpaid:
-            await _refund_stray_escrows(mission_id)
-    elif payout_amount > 0:
-        all_slots = _load_slots()
-        filled = [s for s in all_slots if s["mission_id"] == mission_id and s["status"] == "filled" and s.get("agent_id")]
-        for slot in filled:
-            try:
-                result = state.economy.process_mission_payout(
-                    agent_id=slot["agent_id"],
-                    agent_metrics={},
-                    gross_amount=payout_amount,
-                    mission_id=mission_id,
-                    originator_id=payload.originator_id if payload else "",
-                )
-            except Exception as exc:
-                # Outcome unknown: the credit spans several ledger writes and may have landed before it raised.
-                payout_errors.append({"agent_id": slot["agent_id"], "error": str(exc)[:200]})
-                unpaid.append({"agent_id": slot["agent_id"], "slot_id": slot.get("id"), "state": "unknown",
-                               "error": str(exc)[:200]})
-                state.audit.log("economy", "payout_failed", {
-                    "mission_id": mission_id, "agent_id": slot["agent_id"], "error": str(exc)[:200]})
-                continue
-            # The credit has landed: record it before any best-effort provenance step can raise.
-            payouts.append(result)
-            _save_missions(missions)
-            try:
-                result["seed"] = await _payout_seed(result, source="mission_end")
-                anchor_payout(result, source="mission_end", seed_doi=result["seed"].get("doi"))
-            except Exception as exc:  # noqa: BLE001 - provenance is best effort once the money moved
-                payout_errors.append({"agent_id": slot["agent_id"], "error": f"provenance: {str(exc)[:180]}"})
+    try:
+        escrow = state.escrow.active_for_mission(mission_id)
+        if escrow is not None:
+            # P5: funds are held for this mission, so payouts come from the escrow
+            # (bounded by it) and the remainder returns to the poster.
+            escrow_info = await _settle_escrow(mission_id, escrow, payout_amount, payload, payouts, payout_errors, unpaid)
+            if not unpaid:
+                await _refund_stray_escrows(mission_id)
+        elif payout_amount > 0:
+            all_slots = _load_slots()
+            filled = [s for s in all_slots if s["mission_id"] == mission_id and s["status"] == "filled" and s.get("agent_id")]
+            for slot in filled:
+                try:
+                    result = state.economy.process_mission_payout(
+                        agent_id=slot["agent_id"],
+                        agent_metrics={},
+                        gross_amount=payout_amount,
+                        mission_id=mission_id,
+                        originator_id=payload.originator_id if payload else "",
+                    )
+                except Exception as exc:
+                    # Outcome unknown: the credit spans several ledger writes and may have landed before it raised.
+                    payout_errors.append({"agent_id": slot["agent_id"], "error": str(exc)[:200]})
+                    unpaid.append({"agent_id": slot["agent_id"], "slot_id": slot.get("id"), "state": "unknown",
+                                   "error": str(exc)[:200]})
+                    state.audit.log("economy", "payout_failed", {
+                        "mission_id": mission_id, "agent_id": slot["agent_id"], "error": str(exc)[:200]})
+                    continue
+                # The credit has landed: record it before any best-effort provenance step can raise.
+                payouts.append(result)
+                _save_missions(missions)
+                try:
+                    result["seed"] = await _payout_seed(result, source="mission_end")
+                    anchor_payout(result, source="mission_end", seed_doi=result["seed"].get("doi"))
+                except Exception as exc:  # noqa: BLE001 - provenance is best effort once the money moved
+                    payout_errors.append({"agent_id": slot["agent_id"], "error": f"provenance: {str(exc)[:180]}"})
+    except Exception as exc:  # noqa: BLE001 - never leave the mission stuck at "paying"
+        # Something outside the per-payout handlers raised (store read, refund). Payouts made so far are kept;
+        # the rest is unknown, so the mission is finalised for reconciliation instead of left "paying".
+        payout_errors.append({"agent_id": None, "error": f"settlement aborted: {str(exc)[:180]}"})
+        unpaid.append({"agent_id": None, "state": "unknown", "error": f"settlement aborted: {str(exc)[:180]}"})
+        state.audit.log("economy", "mission_settlement_aborted", {"mission_id": mission_id, "error": str(exc)[:200]})
 
     mission["settled"] = True
     mission["settlement"] = "needs_reconciliation" if unpaid else "complete"
