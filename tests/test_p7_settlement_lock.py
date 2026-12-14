@@ -1,0 +1,216 @@
+"""Mission settle-once and per-mission end lock (found by the P7 candidate falsifier pass)."""
+from app.deps import state
+from tests.test_p4_entry_api import _agent
+from tests.test_p4_slot_binding import _fill, _mk_slot
+
+import pytest
+
+ADMIN = {"X-Admin-Key": "test-admin-key-12345"}
+
+
+@pytest.fixture(autouse=True)
+def _clean_end_locks():
+    from app.routes import missions as missions_mod
+    missions_mod._END_LOCKS.clear()
+    yield
+    missions_mod._END_LOCKS.clear()
+
+
+def test_a_mission_settles_once(client):
+    """Ending a paid mission a second time paid every slot again (operator path) and wiped the payout record."""
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert first.status_code == 200 and first.json()["payouts"]
+    paid = state.economy.treasury.balance(entrant["id"])
+    assert paid > before
+    for who, body in ((ADMIN, {"payout_per_slot": 100}), (ADMIN, {}), (poster["h"], {})):
+        again = client.post(f"/api/missions/{mid}/end", headers=who, json=body)
+        assert again.status_code == 409 and again.json()["code"] == "already_settled", again.text
+    assert state.economy.treasury.balance(entrant["id"]) == paid
+    from app.routes.missions import _load_missions
+    kept = next(m for m in _load_missions() if m["id"] == mid)
+    assert kept["payouts"], "the payout record survives a second end"
+
+
+def test_a_zero_payout_end_settles_too(client):
+    """An end with no payout still settles: a later paying end must not pay (the flag is explicit, not inferred)."""
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 0}).status_code == 200
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
+    assert state.economy.treasury.balance(entrant["id"]) == before
+
+
+def test_retry_409_carries_the_stored_payouts(client):
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).json()
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert again.status_code == 409 and again.json()["payouts"] == first["payouts"] and first["payouts"]
+
+
+def test_end_locks_do_not_grow(client):
+    from app.routes import missions as missions_mod
+    for i in range(5):
+        client.post(f"/api/missions/no-such-mission-{i}/end", headers=ADMIN, json={})
+    poster = _agent(client)
+    m = client.post("/api/missions", json={"label": "x"}, headers=poster["h"]).json()
+    assert client.post(f"/api/missions/{m['id']}/end", headers=poster["h"], json={}).status_code == 200
+    assert missions_mod._END_LOCKS == {}
+
+
+def test_two_ends_in_flight_pay_once(app, client, monkeypatch):
+    """Six operator ends fired together all saw 'no payouts yet' and paid six times; one end at a time per mission."""
+    import asyncio
+
+    import httpx
+
+    from app.routes import missions as missions_mod
+    real_seed = missions_mod._payout_seed
+
+    async def slow_seed(*a, **kw):      # a real request awaits I/O here; give the other ends a chance to run
+        await asyncio.sleep(0.02)
+        return await real_seed(*a, **kw)
+    monkeypatch.setattr(missions_mod, "_payout_seed", slow_seed)
+
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+            return await asyncio.gather(*[c.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+                                          for _ in range(6)])
+    codes = sorted(r.status_code for r in asyncio.run(go()))
+    assert codes == [200, 409, 409, 409, 409, 409], codes
+    assert round(state.economy.treasury.balance(entrant["id"]) - before, 2) == 100.0
+
+
+def _two_slot_mission(client):
+    poster, a, b = _agent(client), _agent(client), _agent(client)
+    s1 = _mk_slot(client, poster)
+    mid = s1["mission_id"]
+    s2 = _mk_slot(client, poster, mission_id=mid)
+    assert s2["mission_id"] == mid, "second slot must join the first slot's mission"
+    assert _fill(client, a, s1["id"]).status_code == 200 and _fill(client, b, s2["id"]).status_code == 200
+    return mid, a, b
+
+
+def test_a_failed_slot_is_reported_and_never_retried(client, monkeypatch):
+    """Settle-once: a payout that raised may already have moved money, so a second end must not pay it again."""
+    mid, a, b = _two_slot_mission(client)
+    real = state.economy.process_mission_payout
+
+    def flaky(*args, **kw):
+        result = real(*args, **kw)          # the credit lands ...
+        if kw["agent_id"] == b["id"]:
+            raise RuntimeError("raised after the ledger write")   # ... and then the call raises
+        return result
+    monkeypatch.setattr(state.economy, "process_mission_payout", flaky)
+    bal_b = state.economy.treasury.balance(b["id"])
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert [(u["agent_id"], u["state"]) for u in body["unpaid"]] == [(b["id"], "unknown")]
+    assert body["settled"] and body["settlement"] == "needs_reconciliation" and len(body["payouts"]) == 1
+    assert body["agreements_completed"] == [] and body["seed_doi"] is None
+    paid_b = state.economy.treasury.balance(b["id"])
+    assert paid_b > bal_b
+    for payload in ({"payout_per_slot": 100}, {}):
+        again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json=payload)
+        assert again.status_code == 409 and again.json()["code"] == "already_settled", again.text
+        assert again.json()["unpaid"][0]["agent_id"] == b["id"]
+    assert state.economy.treasury.balance(b["id"]) == paid_b, "the ambiguous payout is not paid twice"
+
+
+def test_a_mission_left_paying_by_a_crash_refuses_every_end(client):
+    """The marker is stored before money moves: after a crash mid-payment no end pays, until reconciled by hand."""
+    mid, a, b = _two_slot_mission(client)
+    from app.routes.missions import _load_missions, _save_missions
+    ms = _load_missions()
+    m = next(x for x in ms if x["id"] == mid)
+    m["status"], m["settlement"], m["payouts"] = "completed", "paying", []
+    _save_missions(ms)
+    bal_a, bal_b = state.economy.treasury.balance(a["id"]), state.economy.treasury.balance(b["id"])
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert r.status_code == 409 and r.json()["code"] == "settlement_incomplete", r.text
+    assert state.economy.treasury.balance(a["id"]) == bal_a and state.economy.treasury.balance(b["id"]) == bal_b
+
+
+def test_the_paying_marker_is_stored_before_the_first_credit(client, monkeypatch):
+    mid, a, b = _two_slot_mission(client)
+    from app.routes.missions import _load_missions
+    real = state.economy.process_mission_payout
+    seen = []
+
+    def spy(*args, **kw):
+        seen.append(next(x for x in _load_missions() if x["id"] == mid).get("settlement"))
+        return real(*args, **kw)
+    monkeypatch.setattr(state.economy, "process_mission_payout", spy)
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).json()
+    assert seen == ["paying", "paying"] and r["settlement"] == "complete" and r["unpaid"] == []
+
+
+def test_a_provenance_failure_after_the_credit_still_records_the_payment(client, monkeypatch):
+    mid, a, b = _two_slot_mission(client)
+    from app.routes import missions as missions_mod
+
+    async def boom(*a, **kw):
+        raise RuntimeError("seed down")
+    monkeypatch.setattr(missions_mod, "_payout_seed", boom)
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert r.status_code == 200 and r.json()["settlement"] == "complete" and len(r.json()["payouts"]) == 2
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).status_code == 409
+
+
+def test_failed_escrow_share_keeps_the_funds_held_and_is_not_retried(client, monkeypatch):
+    from app.routes import missions as missions_mod
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+
+    async def broken(*a, **kw):
+        raise RuntimeError("release hiccup")
+    monkeypatch.setattr(missions_mod, "release_to", broken)
+    before_poster = state.economy.treasury.balance(poster["id"])
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40}).json()
+    assert first["settlement"] == "needs_reconciliation" and [u["state"] for u in first["unpaid"]] == ["unknown"]
+    assert first["escrow"]["refunded"] == 0.0 and first["escrow"]["refund_deferred"]
+    assert state.escrow.get(esc["escrow_id"])["remaining"] == 100
+    assert state.economy.treasury.balance(poster["id"]) == before_poster, "nothing refunded while a share is unpaid"
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
+    assert state.escrow.get(esc["escrow_id"])["remaining"] == 100, "the second end does not touch the escrow"
+
+
+def test_an_error_outside_the_payout_handlers_finalises_for_reconciliation(client, monkeypatch):
+    """A raise after the marker is saved (here the escrow refund) must not leave the mission stuck at 'paying'."""
+    from app.routes import missions as missions_mod
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+
+    async def refund_down(*a, **kw):
+        raise RuntimeError("store write failed")
+    monkeypatch.setattr(missions_mod, "_refund_escrow_remainder", refund_down)
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["settlement"] == "needs_reconciliation" and len(body["payouts"]) == 1
+    assert "settlement aborted" in body["unpaid"][0]["error"]
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
