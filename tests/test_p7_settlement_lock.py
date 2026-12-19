@@ -375,3 +375,90 @@ def test_a_cancelled_end_does_not_leave_the_mission_paying(client, monkeypatch):
         asyncio.run(missions_mod._end_mission_locked(mid, request, missions_mod.EndMissionPayload(payout_per_slot=40)))
     kept = _stored(mid)
     assert kept["settlement"] == "needs_reconciliation" and kept["settled"]
+
+
+def test_retrying_an_escrow_settled_end_returns_409_even_without_agent_id_in_payouts(client):
+    from app.routes.missions import _load_missions, _save_missions
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    first = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert first.status_code == 200 and first.json()["payouts"]
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
+    ms = _load_missions()
+    for p in next(m for m in ms if m["id"] == mid)["payouts"]:
+        p.pop("agent_id", None)
+    _save_missions(ms)
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
+
+
+def test_a_failed_end_seed_is_retried_through_reconcile(client, monkeypatch):
+    from app.routes import missions as missions_mod
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    real = missions_mod.create_seed_loud
+
+    async def failing(*a, **kw):
+        return None
+    monkeypatch.setattr(missions_mod, "create_seed_loud", failing)
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 20}).json()
+    assert r["settlement"] == "complete" and r["seed_doi"] is None and not _stored(mid).get("end_closed")
+    monkeypatch.setattr(missions_mod, "create_seed_loud", real)
+    bal = state.economy.treasury.balance(entrant["id"])
+    fixed = client.post(f"/api/missions/{mid}/reconcile", headers=ADMIN, json={})
+    assert fixed.status_code == 200 and fixed.json()["seed_doi"] and _stored(mid)["end_closed"]
+    assert state.economy.treasury.balance(entrant["id"]) == bal
+    assert client.post(f"/api/missions/{mid}/reconcile", headers=ADMIN, json={}).status_code == 409
+
+
+def _legacy(mid, payouts):
+    from app.routes.missions import _load_missions, _save_missions
+    ms = _load_missions()
+    m = next(x for x in ms if x["id"] == mid)
+    for k in ("settled", "settlement", "unpaid", "end_closed", "end_seed_doi"):
+        m.pop(k, None)
+    m["status"], m["ended_at"], m["payouts"], m["seed_doi"] = "completed", "2026-01-01T00:00:00+00:00", payouts, "doi:old"
+    _save_missions(ms)
+
+
+def test_legacy_ended_mission_with_payouts_is_already_settled(client):
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    _legacy(mid, [{"agent_id": entrant["id"]}])
+    bal = state.economy.treasury.balance(entrant["id"])
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert r.status_code == 409 and r.json()["code"] == "already_settled"
+    assert state.economy.treasury.balance(entrant["id"]) == bal
+
+
+def test_legacy_unpaid_mission_allows_one_paid_end_without_repeating_close(client, monkeypatch):
+    from app.routes import missions as missions_mod
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    _legacy(mid, [])
+    seeds, closes = [], []
+    real_seed = missions_mod.create_seed_loud
+
+    async def spy_seed(*a, **kw):
+        seeds.append(kw.get("source_type"))
+        return await real_seed(*a, **kw)
+    monkeypatch.setattr(missions_mod, "create_seed_loud", spy_seed)
+    monkeypatch.setattr(missions_mod, "_complete_mission_agreements", lambda *a, **kw: closes.append(1) or ([], []))
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={}).json()["code"] == "already_ended"
+    before = state.economy.treasury.balance(entrant["id"])
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100})
+    assert r.status_code == 200 and len(r.json()["payouts"]) == 1 and r.json()["settlement"] == "complete"
+    assert "mission_ended" not in seeds and closes == []
+    paid = state.economy.treasury.balance(entrant["id"])
+    assert paid > before
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).status_code == 409
+    assert state.economy.treasury.balance(entrant["id"]) == paid
