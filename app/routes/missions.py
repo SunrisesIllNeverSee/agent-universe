@@ -662,6 +662,10 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     check the treasury ledger for a ``mission_payout`` transaction for that agent
     and mission, or the escrow's releases, then pay or refund with the escrow
     release/refund routes or a manual treasury credit.
+
+    Two cases never settle: a disputed escrow is refused up front (409
+    ``escrow_disputed``), and a release refused before any money moved with nothing
+    else paid (e.g. ``exceeds_held``) clears the marker and returns a retryable 4xx.
     """
     missions = _load_missions()
     mission = next((m for m in missions if m["id"] == mission_id), None)
@@ -697,6 +701,13 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         # The originator credit is a fee discount: an owner agent cannot name a sock puppet
         # (or anyone) for it. The originator of a mission is its recorded owner.
         payload.originator_id = mission.get("owner_agent_id") or ""
+    live_escrow = state.escrow.active_for_mission(mission_id)
+    if live_escrow is not None and live_escrow["state"] == "disputed":
+        # Frozen funds pay and refund nothing: refuse before any state is written so the mission can be
+        # ended once the dispute is resolved.
+        return JSONResponse({"error": "Escrow is disputed: funds are frozen. Resolve the dispute, then end the mission",
+                             "code": "escrow_disputed", "escrow_id": live_escrow["escrow_id"]}, status_code=409)
+    before_end = dict(mission)    # restored if the settlement is refused before any money moved
     mission["status"] = "completed"
     mission["ended_at"] = datetime.now(UTC).isoformat()
     mission["settle_amount"] = payout_amount
@@ -750,6 +761,30 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         payout_errors.append({"agent_id": None, "error": f"settlement aborted: {str(exc)[:180]}"})
         unpaid.append({"agent_id": None, "state": "unknown", "error": f"settlement aborted: {str(exc)[:180]}"})
         state.audit.log("economy", "mission_settlement_aborted", {"mission_id": mission_id, "error": str(exc)[:200]})
+    except BaseException as exc:
+        # Cancelled (client disconnect, shutdown) mid-payout: the outcome is unknown, so finalise for
+        # reconciliation rather than leave the marker at "paying", then let the cancellation propagate.
+        unpaid.append({"agent_id": None, "state": "unknown", "error": f"settlement interrupted: {type(exc).__name__}"})
+        mission["settled"] = True
+        mission["settlement"] = "needs_reconciliation"
+        mission["unpaid"] = unpaid
+        _save_missions(missions)
+        raise
+
+    # Refused before any money moved (an EscrowError such as exceeds_held, or a dispute raised after the check
+    # above) and nothing else was paid in this attempt: nothing needs reconciling. Undo the marker so the
+    # operator can correct the request and end the mission again. Any payout, or any unknown outcome, keeps the
+    # conservative needs_reconciliation path below.
+    if unpaid and not payouts and all(u.get("state") in ("failed", "disputed") for u in unpaid):
+        mission.clear()
+        mission.update(before_end)
+        _save_missions(missions)
+        first = payout_errors[0] if payout_errors else {}
+        state.audit.log("economy", "mission_end_refused", {"mission_id": mission_id, "unpaid": unpaid})
+        return JSONResponse({"error": first.get("error") or "Payout refused before any money moved",
+                             "code": first.get("code") or "payout_refused", "retryable": True,
+                             "payout_errors": payout_errors, "unpaid": unpaid},
+                            status_code=409 if first.get("code") == "disputed" else 400)
 
     mission["settled"] = True
     mission["settlement"] = "needs_reconciliation" if unpaid else "complete"

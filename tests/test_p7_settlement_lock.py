@@ -214,3 +214,85 @@ def test_an_error_outside_the_payout_handlers_finalises_for_reconciliation(clien
     assert "settlement aborted" in body["unpaid"][0]["error"]
     again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
     assert again.status_code == 409 and again.json()["code"] == "already_settled"
+
+
+def _stored(mid):
+    from app.routes.missions import _load_missions
+    return next(m for m in _load_missions() if m["id"] == mid)
+
+
+def test_a_release_refused_before_money_moved_stays_retryable(client):
+    """An operator typo (500 vs 30 held) moved no money: the mission stays un-settled and a corrected end pays."""
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 30)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    before = state.economy.treasury.balance(entrant["id"])
+    bad = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 500})
+    assert bad.status_code == 400, bad.text
+    body = bad.json()
+    assert body["code"] == "exceeds_held" and body["retryable"] is True and body["error"]
+    kept = _stored(mid)
+    assert not kept.get("settled") and not kept.get("settlement") and not kept.get("payouts")
+    assert kept["status"] != "completed" and not kept.get("ended_at")
+    assert state.escrow.get(esc["escrow_id"])["remaining"] == 30
+    assert state.economy.treasury.balance(entrant["id"]) == before
+    ok = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 20})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["settlement"] == "complete" and len(ok.json()["payouts"]) == 1
+    assert state.economy.treasury.balance(entrant["id"]) > before
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 20}).status_code == 409
+
+
+def test_a_refusal_after_a_paid_slot_stays_terminal(client):
+    """Slot one is paid, slot two is refused (exceeds_held): money moved, so it is reconciled, never re-paid."""
+    from tests.test_p5_escrow import _funded
+    poster, a, slot, esc = _funded(client, 30)
+    b = _agent(client)
+    s2 = _mk_slot(client, poster, mission_id=slot["mission_id"])
+    assert _fill(client, a, slot["id"]).status_code == 200 and _fill(client, b, s2["id"]).status_code == 200
+    mid = slot["mission_id"]
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 20})
+    assert r.status_code == 200, r.text
+    assert r.json()["settlement"] == "needs_reconciliation" and len(r.json()["payouts"]) == 1
+    paid = [state.economy.treasury.balance(x["id"]) for x in (a, b)]
+    again = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 5})
+    assert again.status_code == 409 and again.json()["code"] == "already_settled"
+    assert [state.economy.treasury.balance(x["id"]) for x in (a, b)] == paid
+
+
+def test_ending_a_disputed_escrow_mission_is_refused_and_leaves_it_unsettled(client):
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    assert client.post(f"/api/escrow/{esc['escrow_id']}/dispute", headers=ADMIN, json={"reason": "x"}).status_code == 200
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert r.status_code == 409 and r.json()["code"] == "escrow_disputed", r.text
+    kept = _stored(mid)
+    assert not kept.get("settled") and not kept.get("settlement") and kept["status"] != "completed"
+    assert client.post(f"/api/escrow/{esc['escrow_id']}/resolve", headers=ADMIN, json={}).status_code == 200
+    ok = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 40})
+    assert ok.status_code == 200 and ok.json()["settlement"] == "complete", ok.text
+
+
+def test_a_cancelled_end_does_not_leave_the_mission_paying(client, monkeypatch):
+    import asyncio
+
+    from app.routes import missions as missions_mod
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 100)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+
+    async def cancelled(*a, **kw):
+        raise asyncio.CancelledError()
+    monkeypatch.setattr(missions_mod, "release_to", cancelled)
+    request = type("R", (), {"headers": {"X-Admin-Key": "test-admin-key-12345"}})()
+    monkeypatch.setattr(missions_mod, "_mission_gate", lambda *a, **kw: None)
+    monkeypatch.setattr(missions_mod, "admin_key_matches", lambda *a, **kw: True)
+    monkeypatch.setattr(missions_mod, "_acting_agent_id", lambda *a, **kw: None)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(missions_mod._end_mission_locked(mid, request, missions_mod.EndMissionPayload(payout_per_slot=40)))
+    kept = _stored(mid)
+    assert kept["settlement"] == "needs_reconciliation" and kept["settled"]
