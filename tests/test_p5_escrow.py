@@ -118,12 +118,13 @@ def test_dispute_freezes_mission_end_payout(client):
     r = client.post(f"/api/escrow/{esc['escrow_id']}/dispute", headers=entrant["h"], json={"reason": "scope"})
     assert r.status_code == 200 and r.json()["escrow"]["state"] == "disputed"
     before = state.economy.treasury.balance(entrant["id"])
-    out = client.post(f"/api/missions/{slot['mission_id']}/end", headers=poster["h"], json={}).json()
-    assert out["payouts"] == [] and out["payout_errors"][0]["code"] == "disputed"
+    r = client.post(f"/api/missions/{slot['mission_id']}/end", headers=poster["h"], json={})
+    assert r.status_code == 409 and r.json()["code"] == "escrow_disputed"      # refused, mission stays un-settled
     assert state.economy.treasury.balance(entrant["id"]) == before
     assert state.escrow.get(esc["escrow_id"])["remaining"] == 50          # nothing moved
     assert client.post(f"/api/escrow/{esc['escrow_id']}/resolve", headers=poster["h"], json={}).status_code == 403
     assert client.post(f"/api/escrow/{esc['escrow_id']}/resolve", headers=ADMIN, json={}).json()["escrow"]["state"] == "held"
+    assert client.post(f"/api/missions/{slot['mission_id']}/end", headers=poster["h"], json={}).status_code == 200
 
 
 def test_mission_end_with_no_filled_slot_refunds_poster(client):
@@ -137,9 +138,11 @@ def test_mission_end_with_no_filled_slot_refunds_poster(client):
 def test_operator_claim_over_held_funds_is_bounded(client):
     poster, entrant, slot, esc = _funded(client, 30)
     _fill(client, entrant, slot["id"])
-    out = client.post(f"/api/missions/{slot['mission_id']}/end", headers=ADMIN, json={"payout_per_slot": 500}).json()
-    assert out["payouts"] == [] and out["payout_errors"][0]["code"] == "exceeds_held"
-    assert out["escrow"]["refunded"] == 30                                  # mission ended; held funds go home
+    r = client.post(f"/api/missions/{slot['mission_id']}/end", headers=ADMIN, json={"payout_per_slot": 500})
+    assert r.status_code == 400 and r.json()["code"] == "exceeds_held" and r.json()["retryable"]
+    assert state.escrow.get(esc["escrow_id"])["remaining"] == 30             # nothing moved, funds stay held
+    again = client.post(f"/api/missions/{slot['mission_id']}/end", headers=ADMIN, json={"payout_per_slot": 10})
+    assert again.status_code == 200 and again.json()["settlement"] == "complete"   # corrected retry settles
 
 
 def test_no_escrow_keeps_operator_payout(client):
