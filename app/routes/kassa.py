@@ -1041,7 +1041,7 @@ async def submit_kassa_post(request: Request) -> dict:
                                or len(str(reward)) > 100):
         raise HTTPException(status_code=400, detail="reward must be a string or number of at most 100 characters")
     tab = (payload.get("tab") or "").strip()
-    title = sanitize_name((payload.get("title") or "").strip())
+    title = sanitize_name((payload.get("title") or "").strip(), max_length=300)
     tag = sanitize_name((payload.get("tag") or "").strip(), max_length=60)
     body = sanitize_text((payload.get("body") or "").strip())
     urgency = (payload.get("urgency") or "normal").strip()
