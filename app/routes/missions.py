@@ -667,6 +667,55 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     Two cases never settle: a disputed escrow is refused up front (409
     ``escrow_disputed``), and a release refused before any money moved with nothing
     else paid (e.g. ``exceeds_held``) clears the marker and returns a retryable 4xx.
+
+    Settlement state machine
+    ------------------------
+    Fields: ``settlement`` (none | paying | ended_unpaid | complete | needs_reconciliation),
+    ``settled`` (True once money moved or was attempted; False for ended_unpaid),
+    ``agreements_closed`` (set once ``_complete_mission_agreements`` has run),
+    ``end_closed`` (set once the end seed exists: ``end_seed_doi``, or ``seed_doi`` stored by
+    older versions) and ``payouts`` / ``unpaid``. Legacy shape: ``status == "completed"`` with
+    ``ended_at`` and no ``settlement``/``settled``.
+
+    ====================  =================================  =====  ==============================
+    from                  trigger                            money  to (HTTP)
+    ====================  =================================  =====  ==============================
+    active (none)         end, no payout, no escrow          no     ended_unpaid (200)
+    active                end, operator payout, no payee     no     ended_unpaid (200)
+    active                end, operator payout               yes    complete (200)
+    active                end with live escrow (any end)     yes    complete (200)
+    active                agent end naming a payout          no     unchanged (403)
+    active                disputed escrow                    no     unchanged (409 escrow_disputed)
+    active/ended_unpaid   release refused before money moved,
+                          nothing else paid                  no     unchanged (400/409, retryable)
+    any, via end          a payout fails, or refusal after
+                          another slot paid                  maybe  needs_reconciliation (200)
+    any, via end          unknown failure outside payout     maybe  needs_reconciliation (200)
+    any, via end          cancellation mid-payout            maybe  needs_reconciliation, re-raised
+    any, via end          crash after the paying save        maybe  paying (left in the store)
+    ended_unpaid          end with no payout                 no     unchanged (409 already_ended)
+    ended_unpaid          operator end naming a payout       yes    complete / needs_reconciliation
+                                                                    / ended_unpaid if nobody paid;
+                                                                    agreements and mission_ended are
+                                                                    not repeated (agreements_closed)
+    ended_unpaid          agent end naming a payout          no     unchanged (403)
+    paying                any end                            no     unchanged (409 settlement_incomplete)
+    complete / needs_rec  any end                            no     unchanged (409 already_settled)
+    needs_rec / paying    operator reconcile                 no     complete (200): closes agreements
+                                                                    and seeds only if not yet done
+    complete, no seed     operator reconcile                 no     complete, end_closed (200)
+    other states          reconcile                          no     unchanged (409 not_reconcilable)
+    any                   reconcile by a non-operator        no     unchanged (403)
+    legacy, no payouts,   no payout                          no     unchanged (409 already_ended)
+    no escrow settled     operator payout                    yes    as ended_unpaid; no second close
+    legacy, payouts, payout_errors or a settled/refunded
+    escrow                any end                            no     unchanged (409 already_settled)
+    ====================  =================================  =====  ==============================
+
+    Crash windows: before the paying save nothing changed; after it the mission stays ``paying``
+    (reconcile finishes it by hand); after the final settlement save but before agreements or the
+    seed run, ``complete``/``needs_reconciliation`` lacks ``agreements_closed``/``end_closed`` and
+    reconcile finishes it (an ``ended_unpaid`` one is closed by the next paying end).
     """
     missions = _load_missions()
     mission = next((m for m in missions if m["id"] == mission_id), None)

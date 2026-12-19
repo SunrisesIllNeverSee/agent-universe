@@ -556,3 +556,125 @@ def test_legacy_mission_with_a_settled_escrow_or_payout_errors_is_already_settle
     r = client.post(f"/api/missions/{mid2}/end", headers=ADMIN, json={"payout_per_slot": 10})
     assert r.status_code == 409 and r.json()["code"] == "already_settled"
     assert state.economy.treasury.balance(entrant2["id"]) == bal
+
+
+# ── The settlement state machine, row by row (table in the _end_mission_locked docstring) ──────────────────
+# Rows already covered elsewhere in this file / test_p5_escrow.py:
+#   release refused before money moved + corrected retry ... test_a_release_refused_before_money_moved_stays_retryable
+#   refusal after a paid slot ................................ test_a_refusal_after_a_paid_slot_stays_terminal
+#   payout fails / unknown failure / cancellation ............ test_a_failed_slot_is_reported_and_never_retried,
+#       test_an_error_outside_the_payout_handlers_finalises_for_reconciliation, test_a_cancelled_end_does_not_leave_the_mission_paying
+#   crash after the paying save .............................. test_a_mission_left_paying_by_a_crash_refuses_every_end
+#   seed failure ............................................. test_a_seed_failed_*  /  agent payout 403 ... test_a_zero_payout_end_allows_exactly_one_paid_operator_end
+
+ROWS = [
+    # id, start, who, body, status, code, settlement_after, money_moves
+    ("active/poster/no-payout", "active", "poster", {}, 200, None, "ended_unpaid", False),
+    ("active/operator/zero", "active", "admin", {"payout_per_slot": 0}, 200, None, "ended_unpaid", False),
+    ("active/operator/paid", "active", "admin", {"payout_per_slot": 50}, 200, None, "complete", True),
+    ("active/agent/paid", "active", "poster", {"payout_per_slot": 50}, 403, None, None, False),
+    ("active/disputed", "disputed", "admin", {"payout_per_slot": 20}, 409, "escrow_disputed", None, False),
+    ("active/refused", "escrow30", "admin", {"payout_per_slot": 500}, 400, "exceeds_held", None, False),
+    ("ended_unpaid/no-payout", "ended_unpaid", "admin", {}, 409, "already_ended", "ended_unpaid", False),
+    ("ended_unpaid/agent/paid", "ended_unpaid", "poster", {"payout_per_slot": 50}, 403, None, "ended_unpaid", False),
+    ("ended_unpaid/operator/paid", "ended_unpaid", "admin", {"payout_per_slot": 50}, 200, None, "complete", True),
+    ("paying/end", "paying", "admin", {"payout_per_slot": 50}, 409, "settlement_incomplete", "paying", False),
+    ("complete/end", "complete", "admin", {"payout_per_slot": 50}, 409, "already_settled", "complete", False),
+    ("needs_rec/end", "needs_rec", "admin", {"payout_per_slot": 50}, 409, "already_settled", "needs_reconciliation", False),
+    ("legacy/no-payout", "legacy", "admin", {}, 409, "already_ended", None, False),
+    ("legacy/operator/paid", "legacy", "admin", {"payout_per_slot": 50}, 200, None, "complete", True),
+    ("legacy/with-payouts", "legacy_paid", "admin", {"payout_per_slot": 50}, 409, "already_settled", None, False),
+]
+
+
+def _row_start(client, monkeypatch, start):
+    """Build a mission in the named state through the API where possible. Returns (mid, entrant, poster)."""
+    from app.routes import missions as missions_mod
+    from app.routes.missions import _load_missions, _save_missions
+    from tests.test_p5_escrow import _funded
+    if start in ("disputed", "escrow30"):
+        poster, entrant, slot, esc = _funded(client, 30)
+        assert _fill(client, entrant, slot["id"]).status_code == 200
+        if start == "disputed":
+            assert client.post(f"/api/escrow/{esc['escrow_id']}/dispute", headers=ADMIN, json={}).status_code == 200
+        return slot["mission_id"], entrant, poster
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    if start == "ended_unpaid":
+        assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={}).status_code == 200
+    elif start == "complete":
+        assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 5}).status_code == 200
+    elif start == "needs_rec":
+        real = state.economy.process_mission_payout
+
+        def flaky(*a, **kw):
+            real(*a, **kw)
+            raise RuntimeError("after ledger write")
+        monkeypatch.setattr(state.economy, "process_mission_payout", flaky)
+        assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 5}).json()["settlement"] \
+            == "needs_reconciliation"
+        monkeypatch.setattr(state.economy, "process_mission_payout", real)
+    elif start in ("paying", "legacy", "legacy_paid"):
+        if start == "paying":
+            ms = _load_missions()
+            m = next(x for x in ms if x["id"] == mid)
+            m["status"], m["settlement"], m["payouts"] = "completed", "paying", []
+            _save_missions(ms)
+        else:
+            _legacy(mid, [{"agent_id": entrant["id"]}] if start == "legacy_paid" else [])
+    return mid, entrant, poster
+
+
+@pytest.mark.parametrize("row", ROWS, ids=[r[0] for r in ROWS])
+def test_settlement_state_machine_end_rows(client, monkeypatch, row):
+    _, start, who, body, status, code, after, money = row
+    mid, entrant, poster = _row_start(client, monkeypatch, start)
+    closes, events = _count_ended(monkeypatch)
+    before_settlement = _stored(mid).get("settlement")
+    bal = state.economy.treasury.balance(entrant["id"])
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN if who == "admin" else poster["h"], json=body)
+    assert r.status_code == status, r.text
+    if code:
+        assert r.json()["code"] == code
+    kept = _stored(mid)
+    assert kept.get("settlement") == (after if after is not None or start in ("disputed", "escrow30", "active")
+                                      else before_settlement)
+    moved = state.economy.treasury.balance(entrant["id"]) - bal
+    assert (moved > 0) == money and (money or moved == 0)
+    # agreements and mission_ended happen at most once per mission, across the setup end and this one
+    assert len(closes) <= 1 and len(events) <= 1
+    if status == 200 and start in ("ended_unpaid", "legacy"):
+        assert closes == [] and events == [], "a paying re-end never repeats the close or the event"
+    if status != 200:
+        assert closes == [] and events == []
+    # a refused or retryable end leaves the mission endable: it was not marked settled
+    if start in ("disputed", "escrow30", "active") and status != 200:
+        assert not kept.get("settled") and kept["status"] != "completed"
+
+
+@pytest.mark.parametrize("start,who,status,code,after", [
+    ("active", "admin", 409, "not_reconcilable", None),
+    ("ended_unpaid", "admin", 409, "not_reconcilable", "ended_unpaid"),
+    ("complete", "admin", 409, "not_reconcilable", "complete"),
+    ("legacy", "admin", 409, "not_reconcilable", None),
+    ("needs_rec", "poster", 403, None, "needs_reconciliation"),
+    ("needs_rec", "admin", 200, None, "complete"),
+    ("paying", "admin", 200, None, "complete"),
+])
+def test_settlement_state_machine_reconcile_rows(client, monkeypatch, start, who, status, code, after):
+    mid, entrant, poster = _row_start(client, monkeypatch, start)
+    closes, events = _count_ended(monkeypatch)
+    bal = (state.economy.treasury.balance(entrant["id"]), state.economy.treasury.balance(poster["id"]))
+    r = client.post(f"/api/missions/{mid}/reconcile", headers=ADMIN if who == "admin" else poster["h"], json={})
+    assert r.status_code == status, r.text
+    if code:
+        assert r.json()["code"] == code
+    assert _stored(mid).get("settlement") == after
+    assert (state.economy.treasury.balance(entrant["id"]), state.economy.treasury.balance(poster["id"])) == bal, \
+        "reconcile never moves money"
+    assert len(closes) <= 1 and events == [], "reconcile never emits mission_ended"
+    if status == 200:    # and it is a one-way move: a second reconcile and any end are refused
+        assert client.post(f"/api/missions/{mid}/reconcile", headers=ADMIN, json={}).status_code == 409
+        assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 5}).status_code == 409
