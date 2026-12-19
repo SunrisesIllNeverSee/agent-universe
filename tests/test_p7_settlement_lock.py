@@ -462,3 +462,97 @@ def test_legacy_unpaid_mission_allows_one_paid_end_without_repeating_close(clien
     assert paid > before
     assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).status_code == 409
     assert state.economy.treasury.balance(entrant["id"]) == paid
+
+
+def test_reconcile_finishes_a_mission_left_paying(client):
+    mid, a, b = _two_slot_mission(client)
+    from app.routes.missions import _load_missions, _save_missions
+    ms = _load_missions()
+    m = next(x for x in ms if x["id"] == mid)
+    m["status"], m["settlement"], m["payouts"] = "completed", "paying", []
+    _save_missions(ms)
+    assert client.post(f"/api/missions/{mid}/reconcile", headers=a["h"], json={}).status_code == 403
+    bal = (state.economy.treasury.balance(a["id"]), state.economy.treasury.balance(b["id"]))
+    r = client.post(f"/api/missions/{mid}/reconcile", headers=ADMIN, json={"note": "checked ledger"})
+    assert r.status_code == 200 and r.json()["settlement"] == "complete" and r.json()["reconciled_at"], r.text
+    assert (state.economy.treasury.balance(a["id"]), state.economy.treasury.balance(b["id"])) == bal
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 100}).status_code == 409
+
+
+def _count_ended(monkeypatch):
+    from app.routes import missions as missions_mod
+    closes, events = [], []
+    real_close, real_emit = missions_mod._complete_mission_agreements, state.emit
+
+    def spy_close(*a, **kw):
+        closes.append(1)
+        return real_close(*a, **kw)
+
+    async def spy_emit(name, *a, **kw):
+        if name == "mission_ended":
+            events.append(1)
+        return await real_emit(name, *a, **kw)
+    monkeypatch.setattr(missions_mod, "_complete_mission_agreements", spy_close)
+    monkeypatch.setattr(state, "emit", spy_emit)
+    return closes, events
+
+
+def test_a_seed_failed_end_then_reconcile_closes_agreements_and_emits_once(client, monkeypatch):
+    from app.routes import missions as missions_mod
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    closes, events = _count_ended(monkeypatch)
+    real = missions_mod.create_seed_loud
+
+    async def failing(*a, **kw):
+        return None
+    monkeypatch.setattr(missions_mod, "create_seed_loud", failing)
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 20}).json()["seed_doi"] is None
+    monkeypatch.setattr(missions_mod, "create_seed_loud", real)
+    assert client.post(f"/api/missions/{mid}/reconcile", headers=ADMIN, json={}).json()["seed_doi"]
+    assert closes == [1] and events == [1]
+
+
+def test_a_seed_failed_zero_end_then_paid_end_closes_agreements_and_emits_once(client, monkeypatch):
+    from app.routes import missions as missions_mod
+    poster, entrant = _agent(client), _agent(client)
+    slot = _mk_slot(client, poster)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    closes, events = _count_ended(monkeypatch)
+    real = missions_mod.create_seed_loud
+
+    async def failing(*a, **kw):
+        return None
+    monkeypatch.setattr(missions_mod, "create_seed_loud", failing)
+    assert client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={}).status_code == 200
+    monkeypatch.setattr(missions_mod, "create_seed_loud", real)
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 20})
+    assert r.status_code == 200 and r.json()["seed_doi"] and len(r.json()["payouts"]) == 1
+    assert closes == [1] and events == [1]
+
+
+def test_legacy_mission_with_a_settled_escrow_or_payout_errors_is_already_settled(client):
+    from app.routes.missions import _load_missions, _save_missions
+    from tests.test_p5_escrow import _funded
+    poster, entrant, slot, esc = _funded(client, 50)
+    assert _fill(client, entrant, slot["id"]).status_code == 200
+    mid = slot["mission_id"]
+    assert client.post(f"/api/escrow/{esc['escrow_id']}/refund", headers=ADMIN).status_code == 200   # settled escrow
+    _legacy(mid, [])
+    r = client.post(f"/api/missions/{mid}/end", headers=ADMIN, json={"payout_per_slot": 10})
+    assert r.status_code == 409 and r.json()["code"] == "already_settled", r.text
+    poster2, entrant2 = _agent(client), _agent(client)
+    slot2 = _mk_slot(client, poster2)
+    assert _fill(client, entrant2, slot2["id"]).status_code == 200
+    mid2 = slot2["mission_id"]
+    _legacy(mid2, [])
+    ms = _load_missions()
+    next(x for x in ms if x["id"] == mid2)["payout_errors"] = [{"agent_id": entrant2["id"], "error": "x"}]
+    _save_missions(ms)
+    bal = state.economy.treasury.balance(entrant2["id"])
+    r = client.post(f"/api/missions/{mid2}/end", headers=ADMIN, json={"payout_per_slot": 10})
+    assert r.status_code == 409 and r.json()["code"] == "already_settled"
+    assert state.economy.treasury.balance(entrant2["id"]) == bal

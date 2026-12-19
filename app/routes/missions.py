@@ -682,9 +682,11 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
     # Missions ended before the settlement marker existed: completed with an end time, no settlement field.
     # With payouts they are settled (caught below); without, they behave like ended_unpaid and their
     # agreements and end seed were already handled by that first end.
-    legacy_unpaid = (mission.get("status") == "completed" and mission.get("ended_at")
-                     and not mission.get("settlement") and not mission.get("settled")
-                     and not mission.get("payouts"))
+    legacy_ended = bool(mission.get("status") == "completed" and mission.get("ended_at")
+                        and not mission.get("settlement") and not mission.get("settled"))
+    legacy_unpaid = (legacy_ended and not mission.get("payouts") and not mission.get("payout_errors")
+                     and not any(e["state"] not in ("funded", "held", "disputed") or e.get("releases")
+                                 for e in state.escrow.list(mission_id=mission_id)))
     if mission.get("settlement") == "paying":
         # An earlier end stopped mid-payment (crash or restart): some payouts may have moved.
         return JSONResponse({"error": "Mission settlement was interrupted; reconcile it by hand",
@@ -695,7 +697,7 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         if not (payload and payload.payout_per_slot > 0):
             return JSONResponse({"error": "Mission already ended; only an operator end naming a payout may follow",
                                  "code": "already_ended", **recorded()}, status_code=409)
-    elif mission.get("settled") or mission.get("settlement") or mission.get("payouts"):
+    elif mission.get("settled") or mission.get("settlement") or mission.get("payouts") or legacy_ended:
         # A mission settles once, whether or not it paid: a second end would pay every slot again (operator
         # payout path) and overwrite the recorded payouts. The body carries the stored payouts so a client
         # whose first response was lost can recover them.
@@ -722,7 +724,8 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         return JSONResponse({"error": "Escrow is disputed: funds are frozen. Resolve the dispute, then end the mission",
                              "code": "escrow_disputed", "escrow_id": live_escrow["escrow_id"]}, status_code=409)
     if legacy_unpaid:
-        mission["end_closed"] = True      # the first end already closed agreements and seeded it
+        mission["agreements_closed"] = True      # the first end already closed agreements and seeded it
+        mission["end_closed"] = True
     before_end = dict(mission)    # restored if the settlement is refused before any money moved
     mission["status"] = "completed"
     mission["ended_at"] = mission.get("ended_at") or datetime.now(UTC).isoformat()
@@ -816,9 +819,12 @@ async def _end_mission_locked(mission_id: str, request: Request, payload: EndMis
         state.audit.log("economy", "mission_needs_reconciliation", {"mission_id": mission_id, "unpaid": unpaid})
     # Agreements close and the end is seeded only when every slot was paid; the operator closes the rest.
     # A paying end after a money-free one must not close agreements or seed the end a second time.
-    first_close = not mission.get("end_closed")
+    first_close = not mission.get("agreements_closed")
     agreements_completed, agreement_errors = ([], []) if unpaid or not first_close \
         else _complete_mission_agreements(request, mission_id)
+    if not unpaid and first_close:
+        mission["agreements_closed"] = True
+        _save_missions(missions)
     if first_close:    # a paying end after a money-free one is not a second mission end
         _audit_entry = state.audit.log("deploy", "mission_ended", {
             "mission_id": mission_id,
@@ -882,13 +888,15 @@ async def reconcile_mission(mission_id: str, request: Request, payload: Reconcil
             mission = next((m for m in missions if m["id"] == mission_id), None)
             # needs_reconciliation (operator resolved the unpaid by hand), or a complete mission whose end
             # seed failed: the latter only retries the seed and agreement closure.
+            # A mission left "paying" by a crash is finished the same way once the operator has checked the payouts.
             pending_seed = mission is not None and mission.get("settlement") == "complete" and not mission.get("end_closed")
-            if mission is None or (mission.get("settlement") != "needs_reconciliation" and not pending_seed):
+            if mission is None or (mission.get("settlement") not in ("needs_reconciliation", "paying") and not pending_seed):
                 return JSONResponse({"error": "Mission is not awaiting reconciliation", "code": "not_reconcilable",
                                      "settlement": (mission or {}).get("settlement")}, status_code=409)
             note = sanitize_text((payload.note if payload else "").strip())[:1000]
-            agreements_completed, agreement_errors = ([], []) if mission.get("end_closed") \
+            agreements_completed, agreement_errors = ([], []) if mission.get("agreements_closed") \
                 else _complete_mission_agreements(request, mission_id)
+            mission["agreements_closed"] = True
             seed_doi = await _ensure_end_seed(mission, len(mission.get("payouts") or []),
                                               mission.get("settle_amount") or 0)
             mission["settlement"] = "complete"
