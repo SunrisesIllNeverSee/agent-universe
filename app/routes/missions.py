@@ -625,7 +625,7 @@ async def _refund_stray_escrows(mission_id: str) -> None:
             await _refund_escrow_remainder(e["escrow_id"])
 
 
-# Per-mission end locks. Production runs one uvicorn worker (railway.json --workers 1), so an in-process lock is
+# Per-mission end locks. Production runs one uvicorn worker (.railway/railway.ts, --workers 1), so an in-process lock is
 # the guard; the stored `settled` flag below also covers sequential duplicates and restarts. Entries exist only
 # while someone holds or waits on the lock, and only for missions that exist and pass the gate, so random ids
 # cannot grow the dict.

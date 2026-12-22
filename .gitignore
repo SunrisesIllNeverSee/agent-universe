@@ -54,7 +54,8 @@ forks/
 reports/
 .playwright-mcp/
 .deric/
-.railway/
+.railway/*
+!.railway/railway.ts
 .vercel
 .vscode/
 uagents_core.log
