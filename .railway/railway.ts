@@ -3,9 +3,10 @@ import { defineRailway, github, project, service, volume } from "railway/iac";
 // Railway settings for the CIVITAE backend (signomy.xyz API). Replaces railway.json, which Railway
 // stops reading on 2027-01-01.
 //
-// Merging a change here does NOT change Railway. After merging, run from the repo root:
-//   npm install --prefix "$PWD" --no-save --no-package-lock railway   (without --prefix, npm can
-//                                                                      install into a parent folder)
+// Railway does not read this file on deploy. Changes take effect only when applied, so apply
+// BEFORE merging anything that depends on them. From the repo root, with Node 22 or later:
+//   npm install --prefix "$PWD" --no-save --no-package-lock --ignore-scripts railway@3.26.0
+//     (without --prefix, npm can install into a parent folder)
 //   railway config plan     (read it: it must never delete the volume or the service)
 //   railway config apply
 // Variables are managed in the Railway dashboard, never here.
