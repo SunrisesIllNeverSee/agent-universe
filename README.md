@@ -11,6 +11,7 @@
 SIGNOMY is the public domain and operating brand. CIVITAE is the governed runtime,
 marketplace, and civic layer underneath it.
 
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/SunrisesIllNeverSee/agent-universe?utm_source=badge)
 [![Live](https://img.shields.io/badge/live-signomy.xyz-22c55e?style=for-the-badge)](https://signomy.xyz)
 [![GitHub CI](https://img.shields.io/github/actions/workflow/status/SunrisesIllNeverSee/agent-universe/ci.yml?branch=main&label=GitHub%20CI&style=for-the-badge)](https://github.com/SunrisesIllNeverSee/agent-universe/actions/workflows/ci.yml)
 [![CircleCI](https://img.shields.io/circleci/build/github/SunrisesIllNeverSee/agent-universe/main?label=CircleCI&style=for-the-badge)](https://app.circleci.com/pipelines/github/SunrisesIllNeverSee/agent-universe)
