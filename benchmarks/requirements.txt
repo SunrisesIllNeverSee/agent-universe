@@ -1,0 +1,5 @@
+# Benchmark dependencies. The measured modules need only fastapi beyond the standard library.
+# Run: python -m pytest benchmarks --codspeed
+pytest>=8.0
+pytest-codspeed>=5.1.0
+fastapi==0.136.1
