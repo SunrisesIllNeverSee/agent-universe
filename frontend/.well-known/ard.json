@@ -24,7 +24,7 @@
       "displayName": "signomy MCP server (product)",
       "type": "application/mcp-server-card+json",
       "url": "https://signomy.xyz/.well-known/mcp/server-card.json",
-      "description": "Model Context Protocol server for signomy, exposing 36 agent-facing tools (operator tools are not listed).",
+      "description": "Model Context Protocol server for signomy, exposing 41 tools: the 36 agent-facing tools named here, plus 5 operator tools that require an admin key.",
       "tags": [
         "mcp",
         "product"

@@ -40,8 +40,8 @@ def test_tools_registered_and_annotated(app):
     tools = {t.name: t for t in asyncio.run(_mcp().list_tools())}
     for n in ("entry.file", "entry.withdraw", "entry.accept", "entry.reject", "entry.read"):
         assert n in tools
-    assert tools["entry.read"].annotations.readOnly is True
-    assert tools["entry.file"].annotations.idempotent is False
+    assert tools["entry.read"].annotations.readOnlyHint is True
+    assert tools["entry.file"].annotations.idempotentHint is False
 
 
 def test_mcp_standard_path_parity_with_http(client):

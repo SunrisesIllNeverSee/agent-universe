@@ -222,8 +222,21 @@ def test_mcp_non_idempotent_lifecycle_annotations(app):
     mcp = state.mcp_bridge.build_fastmcp()
     tools = {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
 
-    assert tools["chat.join"].annotations.idempotent is False
-    assert tools["agent.heartbeat"].annotations.idempotent is False
-    assert tools["chat.send"].annotations.idempotent is False
-    assert tools["market.post"].annotations.idempotent is False
+    assert tools["chat.join"].annotations.idempotentHint is False
+    assert tools["agent.heartbeat"].annotations.idempotentHint is False
+    assert tools["chat.send"].annotations.idempotentHint is False
+    assert tools["market.post"].annotations.idempotentHint is False
 
+
+
+def test_mcp_reports_our_version_and_standard_hints(app):
+    """Clients and indexes read serverInfo.version and the spec's *Hint annotation names."""
+    from app.deps import state
+
+    mcp = state.mcp_bridge.build_fastmcp()
+    manifest = json.loads((Path(__file__).resolve().parents[1] / "server.json").read_text(encoding="utf-8"))
+    assert mcp._mcp_server.create_initialization_options().server_version == manifest["version"]
+
+    for tool in asyncio.run(mcp.list_tools()):
+        assert tool.annotations.readOnlyHint is not None, tool.name
+        assert tool.annotations.destructiveHint is not None, tool.name

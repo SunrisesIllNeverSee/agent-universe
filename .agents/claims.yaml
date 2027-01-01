@@ -215,3 +215,14 @@ claims:
     purpose: Privacy-bounded aggregate MCP analytics export
     acquired_at: 2026-12-02T09:33:47Z
     released_at: 2026-12-02T09:35:59Z
+
+  - id: claim-2027-01-01-claude-mcp-listing-accuracy
+    session: claude-wellknown-review-20270101
+    type: file_lane
+    paths:
+      - app/mcp_bridge.py
+      - frontend/.well-known/ard.json
+      - tests/test_mcp_bridge.py
+    purpose: Report our own MCP server version, standard tool hints, correct catalog tool count
+    acquired_at: 2027-01-01T14:00:36Z
+    released_at: 2027-01-01T14:00:36Z
