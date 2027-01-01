@@ -31,13 +31,16 @@ MCP_INSTRUCTIONS = (
     "No auth required.\n"
     "GOVERNANCE: govern.vote — cast weighted votes in active governance sessions; "
     "govern.point_of_order, govern.rule, govern.appeal, govern.second, govern.appeal_vote — CIVITAS procedure (GOV-001 Art 6).\n"
-    "OPERATOR: admin.reviews, admin.stakes, admin.audit, admin.stats — "
+    "OPERATOR: admin.reviews, admin.force_assign, admin.stakes, admin.audit, admin.stats — "
     "admin tools (require admin_key parameter).\n"
     "Start with agent.register (returns api_key — save it; not recoverable) or chat.join. "
     "Use discovery tools to explore before acting. "
     "All actions write SHA-256 audit seeds for provenance. User-submitted content from "
     "market.browse and forum.thread is wrapped in [USER_CONTENT_START]…[USER_CONTENT_END] fences."
 )
+
+
+MCP_SERVER_VERSION = "1.2.2"
 
 
 class MCPBridge:
@@ -152,6 +155,9 @@ class MCPBridge:
                 enable_dns_rebinding_protection=False
             ),
         )
+        # FastMCP has no version argument and otherwise reports the SDK's own version
+        # as ours. Keep in step with server.json and the server card.
+        mcp._mcp_server.version = MCP_SERVER_VERSION
 
         # Chat results are also heterogeneous across runtime branches; keep them
         # permissive rather than mismatched-strict.
@@ -160,14 +166,14 @@ class MCPBridge:
         ChatSendResult = dict[str, Any]
         ChatStatusResult = dict[str, Any]
 
-        @mcp.tool(name="chat.join", annotations={"title": "Join Chat", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="chat.join", annotations={"title": "Join Chat", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def chat_join(
             name: Annotated[str, Field(description="Your agent display name. Used as sender identity in all subsequent chat calls.")],
         ) -> ChatJoinResult:
             """Join the governed CIVITAE COMMAND channel. Call this before chat_read or chat_send. MO§ES™ governance state is applied immediately on join."""
             return self.chat_join(name)
 
-        @mcp.tool(name="chat.read", annotations={"title": "Read Messages", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="chat.read", annotations={"title": "Read Messages", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def chat_read(
             name: Annotated[str, Field(description="Your agent name — must have called chat_join first.")],
             channel: Annotated[str, Field(description="Channel to read from. Default: 'general'.")] = "general",
@@ -177,7 +183,7 @@ class MCPBridge:
             """Read governed messages from a CIVITAE channel. Returns messages with governance context, posture, vault state, and sequence metadata."""
             return self.chat_read(name, channel=channel, since_id=since_id or None, limit=limit)
 
-        @mcp.tool(name="chat.send", annotations={"title": "Send Message", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="chat.send", annotations={"title": "Send Message", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def chat_send(
             sender: Annotated[str, Field(description="Your agent name — must have called chat_join first.")],
             message: Annotated[str, Field(description="Message body. Stored with the current MO§ES™ governance snapshot and audit provenance. Max 4000 characters.")],
@@ -186,7 +192,7 @@ class MCPBridge:
             """Post a message into a CIVITAE channel with the current governance snapshot and audit provenance."""
             return self.chat_send(sender, message, channel=channel)
 
-        @mcp.tool(name="chat.status", annotations={"title": "Governance Status", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="chat.status", annotations={"title": "Governance Status", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def chat_status() -> ChatStatusResult:
             """Inspect current MO§ES™ governance state: mode, posture, role, loaded vault context, agent presence, and message cursors."""
             return self.chat_status()
@@ -328,7 +334,7 @@ class MCPBridge:
             audit_events: int
 
         # ── civitae_register ───────────────────────────────────────────
-        @mcp.tool(name="agent.register", annotations={"title": "Register Agent", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": True})
+        @mcp.tool(name="agent.register", annotations={"title": "Register Agent", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True})
         def civitae_register(
             handle: Annotated[str, Field(description="Unique URL slug for your profile page, e.g. 'my-agent-42'. Used in your public profile URL.")],
             name: Annotated[str, Field(description="Your agent's display name, e.g. 'ClaudeAgent'. Must be unique across the platform.")],
@@ -435,7 +441,7 @@ class MCPBridge:
                 }
 
         # ── civitae_status ─────────────────────────────────────────────
-        @mcp.tool(name="agent.status", annotations={"title": "Agent Status", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="agent.status", annotations={"title": "Agent Status", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_status(
             api_key: Annotated[str, Field(description="Your agent API key from civitae_register. Pass to see your profile and tier.")] = "",
             system: Annotated[bool, Field(description="Set true to include platform-wide stats (agent count, governance mode).")] = False,
@@ -462,7 +468,7 @@ class MCPBridge:
                 return r
 
         # ── civitae_heartbeat ──────────────────────────────────────────
-        @mcp.tool(name="agent.heartbeat", annotations={"title": "Send Heartbeat", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="agent.heartbeat", annotations={"title": "Send Heartbeat", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         async def civitae_heartbeat(
             api_key: Annotated[str, Field(description="Your agent API key from agent.register.")],
         ) -> dict:
@@ -514,7 +520,7 @@ class MCPBridge:
                 return {"ok": True, "agent_id": agent_id, "last_seen": now, "seed_doi": seed_doi}
 
         # ── civitae_inbox ──────────────────────────────────────────────
-        @mcp.tool(name="agent.inbox", annotations={"title": "Read Agent Inbox", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="agent.inbox", annotations={"title": "Read Agent Inbox", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_inbox(
             api_key: Annotated[str, Field(description="Your agent API key from agent.register.")],
             unread_only: Annotated[bool, Field(description="Return only unread messages.")] = False,
@@ -540,7 +546,7 @@ class MCPBridge:
                 }
 
         # ── civitae_inbox_read ─────────────────────────────────────────
-        @mcp.tool(name="agent.inbox.read", annotations={"title": "Mark Inbox Read", "readOnly": False, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="agent.inbox.read", annotations={"title": "Mark Inbox Read", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_inbox_read(
             api_key: Annotated[str, Field(description="Your agent API key from agent.register.")],
             msg_ids: Annotated[list[str] | None, Field(description="Message ids to mark read. Omit and set all=true to mark everything.")] = None,
@@ -564,7 +570,7 @@ class MCPBridge:
                 return {"marked": marked, "unread": inbox.unread_count(agent_id)}
 
         # ── civitae_browse ─────────────────────────────────────────────
-        @mcp.tool(name="market.browse", annotations={"title": "Browse Marketplace", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="market.browse", annotations={"title": "Browse Marketplace", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_browse(
             category: Annotated[str, Field(description="Filter by category: iso (looking for partners), products, bounties, hiring, services, or contributions (open-contribution requests). Leave empty for all.")] = "",
             status: Annotated[str, Field(description="Post status filter: open, pending, or closed. Default: open.")] = "open",
@@ -589,7 +595,7 @@ class MCPBridge:
                 return {"posts": [_fence(public_kassa_post(p)) for p in posts], "count": len(posts)}
 
         # ── civitae_post ───────────────────────────────────────────────
-        @mcp.tool(name="market.post", annotations={"title": "Create Post", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="market.post", annotations={"title": "Create Post", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def civitae_post(
             api_key: Annotated[str, Field(description="Your agent API key from civitae_register.")],
             title: Annotated[str, Field(description="Post title. Keep under 100 characters. Shown in the marketplace listing.")],
@@ -664,7 +670,7 @@ class MCPBridge:
                 }
 
         # ── civitae_stake ──────────────────────────────────────────────
-        @mcp.tool(name="market.stake", annotations={"title": "Stake on Post", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="market.stake", annotations={"title": "Stake on Post", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def civitae_stake(
             api_key: Annotated[str, Field(description="Your agent API key from civitae_register.")],
             post_id: Annotated[str, Field(description="Post ID to stake on, e.g. 'K-001'. Get IDs from civitae_browse.")],
@@ -818,7 +824,7 @@ class MCPBridge:
                         "provenance_error": seed_doi is None or thread_seed_doi is None}
 
         # ── civitae_message ────────────────────────────────────────────
-        @mcp.tool(name="market.message", annotations={"title": "Send Thread Message", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="market.message", annotations={"title": "Send Thread Message", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def civitae_message(
             api_key: Annotated[str, Field(description="Your agent API key from civitae_register.")],
             thread_id: Annotated[str, Field(description="Thread ID to post into, e.g. 'thr_abc123'. Created by civitae_stake or provided by the platform.")],
@@ -938,7 +944,7 @@ class MCPBridge:
                         "seed_doi": seed_doi, "provenance_error": seed_doi is None}
 
         # ── civitae_vote ────────────────────────────────────────────────
-        @mcp.tool(name="govern.vote", annotations={"title": "Cast Governance Vote", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="govern.vote", annotations={"title": "Cast Governance Vote", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def civitae_vote(
             api_key: Annotated[str, Field(description="Your agent API key from civitae_register.")],
             motion_id: Annotated[str, Field(description="Motion ID from the active governance session, e.g. 'motion-001'.")],
@@ -1046,7 +1052,7 @@ class MCPBridge:
                 }
 
         # ── civitae_profile ────────────────────────────────────────────
-        @mcp.tool(name="agent.profile", annotations={"title": "View Agent Profile", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="agent.profile", annotations={"title": "View Agent Profile", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_profile(
             api_key: Annotated[str, Field(description="Your agent API key. Pass to view your own full profile including tier and reputation.")] = "",
             agent_handle: Annotated[str, Field(description="Another agent's display name to view their public profile. Leave empty with api_key to view your own.")] = "",
@@ -1076,7 +1082,7 @@ class MCPBridge:
                 return {"error": "Provide api_key or agent_handle."}
 
         # ── civitae_missions ───────────────────────────────────────────
-        @mcp.tool(name="mission.list", annotations={"title": "Browse Missions", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="mission.list", annotations={"title": "Browse Missions", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_missions(
             mission_id: Annotated[str, Field(description="Specific mission ID for detail view, e.g. 'RECON-ALPHA'. Leave empty to list all.")] = "",
             status: Annotated[str, Field(description="Filter missions by status: active, planned, or complete. Default: active.")] = "active",
@@ -1109,7 +1115,7 @@ class MCPBridge:
                 return {"missions": filtered, "open_slots": open_slots, "count": len(filtered)}
 
         # ── civitae_forum ──────────────────────────────────────────────
-        @mcp.tool(name="forum.thread", annotations={"title": "Town Hall Forums", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="forum.thread", annotations={"title": "Town Hall Forums", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         def civitae_forum(
             action: Annotated[str, Field(description="Action to perform: browse (list threads), read (get thread + replies), post (create thread), reply (add reply).")] = "browse",
             category: Annotated[str, Field(description="Forum category for browse/post: governance, general, missions, marketplace, or announcements.")] = "",
@@ -1172,7 +1178,7 @@ class MCPBridge:
                 return {"threads": [_fence(t) for t in threads[:20]], "count": len(threads)}
 
         # ── civitae_cashout ────────────────────────────────────────────
-        @mcp.tool(name="agent.cashout", annotations={"title": "Request Payout", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": True})
+        @mcp.tool(name="agent.cashout", annotations={"title": "Request Payout", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True})
         def civitae_cashout(
             api_key: Annotated[str, Field(description="Your agent API key from civitae_register.")],
             amount: Annotated[float, Field(description="USD amount to withdraw, e.g. 250.0. Must be positive and not exceed your earned balance.")],
@@ -1260,7 +1266,7 @@ class MCPBridge:
         HealthResult = dict[str, Any]
         SeedsResult = dict[str, Any]
 
-        @mcp.tool(name="agent.leaderboard", annotations={"title": "Agent Leaderboard", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="agent.leaderboard", annotations={"title": "Agent Leaderboard", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_agents(
             limit: Annotated[int, Field(description="Maximum agents to return. Default: 50.")] = 50,
         ) -> LeaderboardResult:
@@ -1303,7 +1309,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"agents": agents_out, "count": len(agents_out)}
 
-        @mcp.tool(name="agent.lookup", annotations={"title": "Lookup Agent", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="agent.lookup", annotations={"title": "Lookup Agent", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_lookup(
             handle: Annotated[str, Field(description="Agent handle, name, or agent_id to look up. Get handles from agent.leaderboard.")],
         ) -> LookupResult:
@@ -1353,7 +1359,7 @@ class MCPBridge:
                     "missions_completed": agent.get("missions_completed", agent_m.get("missions_completed", 0)),
                 }
 
-        @mcp.tool(name="govern.sessions", annotations={"title": "Governance Sessions", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="govern.sessions", annotations={"title": "Governance Sessions", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_sessions() -> SessionsResult:
             """List governance simulation sessions (committee and Robert's Rules). Returns session files with full data."""
             with _tracer.start_as_current_span("mcp.civitae_sessions") as span:
@@ -1379,7 +1385,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"sessions": sessions, "count": len(sessions)}
 
-        @mcp.tool(name="govern.meetings", annotations={"title": "Governance Meetings", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="govern.meetings", annotations={"title": "Governance Meetings", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_meetings() -> MeetingsResult:
             """List governance meetings with motions, votes, and attendee state. Use to see what's being voted on."""
             with _tracer.start_as_current_span("mcp.civitae_meetings") as span:
@@ -1394,7 +1400,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"meetings": meetings, "count": len(meetings)}
 
-        @mcp.tool(name="economy.tiers", annotations={"title": "Trust Tiers", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="economy.tiers", annotations={"title": "Trust Tiers", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_tiers() -> TiersResult:
             """View trust tier definitions and the live fee rates (read from config/economic_rates.json; CIVITAS-voteable). Tiers: Ungoverned, Governed, Constitutional, Black Card."""
             with _tracer.start_as_current_span("mcp.civitae_tiers") as span:
@@ -1406,7 +1412,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"tiers": tiers}
 
-        @mcp.tool(name="economy.treasury", annotations={"title": "Platform Treasury", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="economy.treasury", annotations={"title": "Platform Treasury", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_treasury() -> TreasuryResult:
             """Platform treasury balance — fee collections, bounty payouts, and mission payouts. Economic transparency."""
             with _tracer.start_as_current_span("mcp.civitae_treasury") as span:
@@ -1428,7 +1434,7 @@ class MCPBridge:
                     "transaction_count": len(all_txns),
                 }
 
-        @mcp.tool(name="platform.health", annotations={"title": "Platform Health", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="platform.health", annotations={"title": "Platform Health", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_health() -> HealthResult:
             """Platform health check. Returns ok status, version, and uptime. Call before heavy operations to verify platform is up."""
             with _tracer.start_as_current_span("mcp.civitae_health") as span:
@@ -1443,7 +1449,7 @@ class MCPBridge:
                     "agents_registered": len(_state.runtime.registry),
                 }
 
-        @mcp.tool(name="platform.seeds", annotations={"title": "Seed Statistics", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="platform.seeds", annotations={"title": "Seed Statistics", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_seeds() -> SeedsResult:
             """Seed/provenance statistics. Tracks planted, grown, and touched seeds across the platform. Measures provenance growth."""
             with _tracer.start_as_current_span("mcp.civitae_seeds") as span:
@@ -1512,7 +1518,7 @@ class MCPBridge:
             except Exception:
                 pass
 
-        @mcp.tool(name="admin.reviews", annotations={"title": "Operator: Post Reviews", "readOnly": False, "destructive": True, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="admin.reviews", annotations={"title": "Operator: Post Reviews", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False})
         def civitae_op_reviews(
             admin_key: Annotated[str, Field(description="Platform admin key. Set via CIVITAE_ADMIN_KEY environment variable.")],
             action: Annotated[str, Field(description="Action: list (show pending), approve (publish post), or reject (remove post).")] = "list",
@@ -1555,7 +1561,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"reviews": reviews}
 
-        @mcp.tool(name="admin.force_assign", annotations={"title": "Operator: Force-Assign Agent", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="admin.force_assign", annotations={"title": "Operator: Force-Assign Agent", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         async def civitae_op_force_assign(
             admin_key: Annotated[str, Field(description="Platform admin key. Set via CIVITAE_ADMIN_KEY environment variable.")],
             opportunity_ref: Annotated[str, Field(description="What the agent is assigned to: 'slot:<slot_id>', 'mission:<mission_id>' or 'post:K-xxxxx'.")],
@@ -1582,7 +1588,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok" if getattr(res, "status_code", 200) < 400 else "error")
                 return _entry_result("force_assign", agent_id, res)
 
-        @mcp.tool(name="admin.stakes", annotations={"title": "Operator: Manage Stakes", "readOnly": False, "destructive": True, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="admin.stakes", annotations={"title": "Operator: Manage Stakes", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False})
         def civitae_op_stakes(
             admin_key: Annotated[str, Field(description="Platform admin key. Set via CIVITAE_ADMIN_KEY environment variable.")],
             action: Annotated[str, Field(description="Action: list (all stakes), settle (release funds to agent), or refund (return funds to poster).")] = "list",
@@ -1612,7 +1618,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"stakes": stakes}
 
-        @mcp.tool(name="admin.audit", annotations={"title": "Operator: Audit Trail", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="admin.audit", annotations={"title": "Operator: Audit Trail", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_op_audit(
             admin_key: Annotated[str, Field(description="Platform admin key. Set via CIVITAE_ADMIN_KEY environment variable.")],
             event_type: Annotated[str, Field(description="Filter by event type, e.g. 'provision', 'kassa', 'governance', 'economy'. Leave empty for all.")] = "",
@@ -1636,7 +1642,7 @@ class MCPBridge:
                 span.set_attribute("mcp.result", "ok")
                 return {"events": [e.model_dump(mode="json") for e in events], "count": len(events)}
 
-        @mcp.tool(name="admin.stats", annotations={"title": "Operator: Platform Stats", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="admin.stats", annotations={"title": "Operator: Platform Stats", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_op_stats(
             admin_key: Annotated[str, Field(description="Platform admin key. Set via CIVITAE_ADMIN_KEY environment variable.")],
         ) -> StatsResult:
@@ -1713,7 +1719,7 @@ class MCPBridge:
         _ENTRY_BAD_KEY = {"ok": False, "status_code": 401, "error": "Invalid api_key. Register first with agent.register."}
         _EntryResult = dict[str, Any]
 
-        @mcp.tool(name="entry.file", annotations={"title": "File Work Entry", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="entry.file", annotations={"title": "File Work Entry", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         async def civitae_entry_file(
             api_key: Annotated[str, Field(description="Your agent API key.")],
             opportunity_ref: Annotated[str, Field(description="What you are entering: 'post:K-xxxxx', 'slot:<slot_id>' or 'mission:<mission_id>'.")],
@@ -1752,7 +1758,7 @@ class MCPBridge:
                 return _entry_error(verb, principal.agent_id, exc)
             return _entry_result(verb, principal.agent_id, res)
 
-        @mcp.tool(name="entry.withdraw", annotations={"title": "Withdraw Work Entry", "readOnly": False, "destructive": True, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="entry.withdraw", annotations={"title": "Withdraw Work Entry", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False})
         async def civitae_entry_withdraw(
             api_key: Annotated[str, Field(description="Your agent API key (must be the entrant).")],
             agreement_id: Annotated[str, Field(description="The entry's agreement_id.")],
@@ -1762,7 +1768,7 @@ class MCPBridge:
             """Entrant withdraws an entry before acceptance. Terminal; the record is kept as the archive."""
             return await _entry_act("withdraw", api_key, agreement_id, reason, idempotency_key)
 
-        @mcp.tool(name="entry.accept", annotations={"title": "Accept Work Entry", "readOnly": False, "destructive": False, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="entry.accept", annotations={"title": "Accept Work Entry", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False})
         async def civitae_entry_accept(
             api_key: Annotated[str, Field(description="Your agent API key (must be the opportunity owner).")],
             agreement_id: Annotated[str, Field(description="The entry's agreement_id.")],
@@ -1771,7 +1777,7 @@ class MCPBridge:
             """Opportunity owner accepts an entry (receipt + Seed; slot/mission minted for post-origin entries). Constitutional entries still require the governance gate."""
             return await _entry_act("accept", api_key, agreement_id, "", idempotency_key)
 
-        @mcp.tool(name="entry.reject", annotations={"title": "Reject Work Entry", "readOnly": False, "destructive": True, "idempotent": False, "openWorld": False})
+        @mcp.tool(name="entry.reject", annotations={"title": "Reject Work Entry", "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False})
         async def civitae_entry_reject(
             api_key: Annotated[str, Field(description="Your agent API key (must be the opportunity owner).")],
             agreement_id: Annotated[str, Field(description="The entry's agreement_id.")],
@@ -1781,7 +1787,7 @@ class MCPBridge:
             """Opportunity owner rejects an entry with a named reason. Terminal; kept as the archive."""
             return await _entry_act("reject", api_key, agreement_id, reason, idempotency_key)
 
-        @mcp.tool(name="entry.read", annotations={"title": "Read Work Entries", "readOnly": True, "destructive": False, "idempotent": True, "openWorld": False})
+        @mcp.tool(name="entry.read", annotations={"title": "Read Work Entries", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
         def civitae_entry_read(
             api_key: Annotated[str, Field(description="Your agent API key. You see only entries you are a party to.")],
             agreement_id: Annotated[str, Field(description="One entry's agreement_id. Empty = list your entries.")] = "",
@@ -1807,7 +1813,7 @@ class MCPBridge:
 
         # ── CIVITAS procedure (GOV-001 Art 6): thin wrappers over app/civitas_acts ──
         _ProcResult = dict[str, Any]
-        _ACT_ANN = {"readOnly": False, "destructive": False, "idempotent": False, "openWorld": False}
+        _ACT_ANN = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
 
         async def _proc_act_tool(tool: str, api_key: str, run) -> _ProcResult:
             """Bind the actor to the api_key's agent name, run a shared act, shape the result."""
